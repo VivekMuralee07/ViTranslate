@@ -13,7 +13,8 @@ class RecognizerFactory(private val store: ModelStore) {
         val resolve = { file: String -> store.path(spec, file) }
         return when (val kind = spec.kind) {
             is ModelKind.StreamingTransducer -> StreamingTransducerRecognizer(language, kind, resolve, threads)
-            is ModelKind.Whisper -> WhisperRecognizer(language, kind, resolve, threads)
+            is ModelKind.Whisper -> ClipRecognizer.whisper(language, kind, resolve, threads)
+            is ModelKind.SenseVoice -> ClipRecognizer.senseVoice(language, kind, resolve, threads)
             is ModelKind.SileroVad -> error("${spec.id} is not a recogniser")
         }
     }

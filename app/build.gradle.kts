@@ -1,4 +1,5 @@
 import java.net.URI
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -19,6 +20,35 @@ if (!sherpaOnnxAar.exists()) {
     check(tmp.renameTo(sherpaOnnxAar)) { "Could not move $tmp into place" }
 }
 
+// Release builds get their version from CI (-PversionCode=… -PversionName=…) so every
+// published APK has a higher versionCode than the last, which in-app updates rely on.
+val appVersionCode = (findProperty("versionCode") as String?)?.toInt() ?: 2
+val appVersionName = (findProperty("versionName") as String?) ?: "0.2.0-dev"
+
+// Release signing key: from environment variables in CI, or signing/keystore.properties
+// locally. Neither is in git. Every release must use the same key, or phones refuse the update.
+val releaseSigning: Map<String, String>? = run {
+    val env = System.getenv()
+    if (env["RELEASE_KEYSTORE_PATH"] != null) {
+        mapOf(
+            "storeFile" to env.getValue("RELEASE_KEYSTORE_PATH"),
+            "storePassword" to env.getValue("RELEASE_KEYSTORE_PASSWORD"),
+            "keyAlias" to env.getValue("RELEASE_KEY_ALIAS"),
+            "keyPassword" to env.getValue("RELEASE_KEY_PASSWORD"),
+        )
+    } else {
+        rootProject.file("signing/keystore.properties").takeIf { it.exists() }?.let { f ->
+            val p = Properties().apply { f.inputStream().use(::load) }
+            mapOf(
+                "storeFile" to rootProject.file("signing/" + p.getProperty("storeFile")).path,
+                "storePassword" to p.getProperty("storePassword"),
+                "keyAlias" to p.getProperty("keyAlias"),
+                "keyPassword" to p.getProperty("keyPassword"),
+            )
+        }
+    }
+}
+
 android {
     namespace = "com.vitranslate"
     compileSdk {
@@ -29,8 +59,8 @@ android {
         applicationId = "com.vitranslate"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         ndk {
             // Mid-range phones from the last several years are all 64-bit ARM; x86_64 keeps the emulator working.
@@ -38,8 +68,30 @@ android {
         }
     }
 
+    signingConfigs {
+        releaseSigning?.let { cfg ->
+            create("release") {
+                storeFile = file(cfg.getValue("storeFile"))
+                storePassword = cfg.getValue("storePassword")
+                keyAlias = cfg.getValue("keyAlias")
+                keyPassword = cfg.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            // Debug builds are signed with a different key, so phones would refuse release updates.
+            buildConfigField("String", "UPDATE_MANIFEST_URL", "\"\"")
+        }
         release {
+            signingConfig = signingConfigs.findByName("release")
+            // Where the app looks for new versions; CI publishes update.json with each release.
+            buildConfigField(
+                "String",
+                "UPDATE_MANIFEST_URL",
+                "\"https://github.com/VivekMuralee07/ViTranslate/releases/latest/download/update.json\"",
+            )
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -99,4 +151,5 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.json)
 }

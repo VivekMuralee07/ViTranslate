@@ -2,15 +2,16 @@
 
 Live conversation translator for Android. Two people who share no language talk normally and each reads and hears the other in their own language, **fully offline by default**.
 
-It follows the build plan *Live conversation translator: build plan*. This repository is at **Phase 1 (MVP)**:
+It follows the build plan *Live conversation translator: build plan*. This repository is at **Phase 1 (MVP)**, plus Taiwan Mandarin (from Phase 2) and self-updates:
 
 | Phase 1 item in the plan | Where it is |
 |---|---|
 | Push-to-talk buttons, one per side | `ui/conversation/ConversationScreen.kt`, `pipeline/ConversationEngine.kt` |
-| English and Hindi | `core/Language.kt`, `models/ModelCatalog.kt` |
+| English and Hindi, plus Taiwan Mandarin (Traditional characters) | `core/Language.kt`, `models/ModelCatalog.kt`, `core/ChineseScript.kt` |
 | Split-screen captions, top half turned 180°, "translating" notice facing the other person | `ui/conversation/ConversationScreen.kt` |
 | ML Kit translation, system voices | `translate/TextTranslator.kt`, `tts/Speaker.kt` |
 | Transcript saved, replay per line, export to text | `data/`, `ui/history/` |
+| In-app updates from GitHub releases | `update/`, `.github/workflows/release.yml` |
 
 ## How a turn works
 
@@ -26,13 +27,26 @@ tap talk ─▶ mic 16 kHz mono (noise suppression) ─▶ Silero VAD ─┐
 * **Recognition**: one recogniser per language, chosen in Settings so models can be compared on your own voice.
   * English: streaming Zipformer (int8, ~72 MB). Words appear as they are spoken.
   * Hindi: Whisper base, multilingual (int8, ~160 MB), with the language locked to Hindi. Partials are refreshed every 1.5 s, greyed out.
-  * Whisper tiny and small are also offered for either language.
+  * Taiwan Mandarin: SenseVoice Small (int8, ~230 MB), the plan's pick for Mandarin. Its Simplified output, and ML Kit's, is converted to Traditional characters (Android 10+), and translations are spoken with the phone's zh-TW voice.
+  * Whisper tiny, base and small are also offered for any language.
 * **Hearing itself**: the mic is closed while the phone speaks. Tapping a talk button while it speaks cuts the voice off and starts listening.
 * **Latency**: each of your own lines shows *text / translated / voice* times, measured from the moment you stopped speaking. These are the numbers to check against the plan's targets: captions within 0.5 s, voice within 1.5 s, 2.5 s at worst. They are also logged under the `ConversationEngine` tag.
 
+## In-app updates
+
+Release builds update themselves outside the Play Store:
+
+1. Every push to `main` runs `.github/workflows/release.yml`. It tests the app, builds a release APK signed with the project's release key, and publishes a GitHub release with the APK and an `update.json` (version, URL, SHA-256).
+2. The app reads `releases/latest/download/update.json` at launch and every 12 hours. With **Settings → App updates → automatically** on (the default), it downloads new versions on Wi-Fi, checks the SHA-256 and installs with PackageInstaller.
+3. Android asks once to allow ViTranslate to install apps. Each install may also need a tap on the system prompt or the "ready to install" notification. On Android 12+, once ViTranslate has installed itself, later updates can go through without a prompt.
+
+Debug builds don't check for updates: they are signed with a different key, which Android would refuse. To switch from a debug build to updating releases, uninstall it once and install the APK from the latest GitHub release.
+
+The signing key and the CI secrets are described in [`signing/README.md`](signing/README.md). The key is not in git.
+
 ## Privacy
 
-Audio is processed in memory and dropped; only the text transcript is stored, on the phone. The network is used only to download model packs. There is no analytics.
+Audio is processed in memory and dropped; only the text transcript is stored, on the phone. The network is used only to download model packs and app updates. There is no analytics.
 
 ## Building
 
@@ -65,5 +79,5 @@ Model files are fetched one by one from the sherpa-onnx Hugging Face repositorie
 
 ## Next phases (from the plan)
 
-* **Phase 2, Conversation**: auto turn-taking, earbuds and listen modes, Mandarin, Kannada and Tamil packs, echo and noise tuning.
+* **Phase 2, Conversation**: auto turn-taking, earbuds and listen modes, Kannada and Tamil packs, echo and noise tuning. Taiwanese Hokkien could follow as a listen-only experiment.
 * **Phase 3, Polish and online**: online mode through a small Node relay on Render to Gemini Live Translate, behind one provider interface; code-mix fallback; Kokoro voices; phrase cards; models by phone tier.

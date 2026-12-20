@@ -16,6 +16,9 @@ sealed interface ModelKind {
 
     /** Whisper, decoded per voice segment. Multilingual; the language is locked per side. */
     data class Whisper(val encoder: String, val decoder: String, val tokens: String) : ModelKind
+
+    /** SenseVoice Small, decoded per voice segment: Mandarin, Cantonese, English, Japanese, Korean. */
+    data class SenseVoice(val model: String, val tokens: String) : ModelKind
 }
 
 /**
@@ -95,7 +98,26 @@ object ModelCatalog {
     val whisperBase = whisper("base", 160)
     val whisperSmall = whisper("small", 360)
 
-    val all = listOf(sileroVad, zipformerEn, whisperTiny, whisperBase, whisperSmall)
+    /**
+     * The plan's pick for the Taiwan use case. The 2024-07-17 build is used: on the
+     * sherpa-onnx test clips the 2025-09-09 int8 build dropped words and misidentified the language.
+     */
+    val senseVoice = run {
+        val kind = ModelKind.SenseVoice(model = "model.int8.onnx", tokens = "tokens.txt")
+        ModelSpec(
+            id = "sense-voice-2024-07-17",
+            displayName = "SenseVoice Small, Mandarin and English (int8)",
+            approxDownloadMb = 230,
+            kind = kind,
+            files = listOf(kind.model, kind.tokens),
+            fileBaseUrl = "$HF/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main",
+            archiveUrl = "$GH/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
+            languages = setOf(Language.MANDARIN_TAIWAN, Language.ENGLISH),
+            licence = "FunASR model licence; check before publishing",
+        )
+    }
+
+    val all = listOf(sileroVad, zipformerEn, senseVoice, whisperTiny, whisperBase, whisperSmall)
 
     fun byId(id: String): ModelSpec? = all.firstOrNull { it.id == id }
 
@@ -106,6 +128,7 @@ object ModelCatalog {
     fun defaultRecogniser(language: Language): ModelSpec = when (language) {
         Language.ENGLISH -> zipformerEn
         Language.HINDI -> whisperBase
+        Language.MANDARIN_TAIWAN -> senseVoice
     }
 
     fun recogniserFor(language: Language, chosen: Map<Language, String>): ModelSpec =

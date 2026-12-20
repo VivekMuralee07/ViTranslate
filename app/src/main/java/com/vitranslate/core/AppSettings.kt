@@ -18,6 +18,8 @@ data class Settings(
     val showLatency: Boolean = true,
     /** Speak translations aloud; off gives captions only. */
     val speakTranslations: Boolean = true,
+    /** Download new versions on Wi-Fi and install them (Android may ask to confirm). */
+    val autoUpdate: Boolean = true,
 )
 
 /** Small settings store on SharedPreferences, exposed as a StateFlow. */
@@ -48,6 +50,7 @@ class AppSettings(context: Context) {
             }.toMap(),
             showLatency = prefs.getBoolean("showLatency", defaults.showLatency),
             speakTranslations = prefs.getBoolean("speakTranslations", defaults.speakTranslations),
+            autoUpdate = prefs.getBoolean("autoUpdate", defaults.autoUpdate),
         )
     }
 
@@ -59,5 +62,6 @@ class AppSettings(context: Context) {
         s.asrModel.forEach { (lang, id) -> putString("asr_${lang.code}", id) }
         putBoolean("showLatency", s.showLatency)
         putBoolean("speakTranslations", s.speakTranslations)
+        putBoolean("autoUpdate", s.autoUpdate)
     }
 }

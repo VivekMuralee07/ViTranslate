@@ -37,6 +37,7 @@ class ConversationViewModel(private val c: AppContainer) : ViewModel() {
     )
 
     val state = engine.state
+    val updates = c.updates.state
 
     init {
         engine.load()

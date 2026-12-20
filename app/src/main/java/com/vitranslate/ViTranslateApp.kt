@@ -8,6 +8,7 @@ import com.vitranslate.models.ModelStore
 import com.vitranslate.speech.RecognizerFactory
 import com.vitranslate.translate.TextTranslator
 import com.vitranslate.tts.Speaker
+import com.vitranslate.update.UpdateManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,9 +24,12 @@ class AppContainer(val app: Application) {
     val speaker by lazy { Speaker(app) }
     private val database = AppDatabase.create(app)
     val transcripts = TranscriptRepository(database.transcriptDao())
+    val updates = UpdateManager(app, settings)
 
     init {
         appScope.launch { database.transcriptDao().deleteEmptyConversations() }
+        updates.schedule()
+        appScope.launch { updates.check() }
     }
 }
 
