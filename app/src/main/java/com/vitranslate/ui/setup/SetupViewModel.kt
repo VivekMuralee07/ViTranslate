@@ -1,0 +1,123 @@
+package com.vitranslate.ui.setup
+
+import android.app.Application
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import com.vitranslate.AppContainer
+import com.vitranslate.core.Language
+import com.vitranslate.models.ModelCatalog
+import com.vitranslate.models.ModelDownloadWorker
+import com.vitranslate.models.ModelSpec
+import com.vitranslate.tts.Speaker
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+sealed interface PackStatus {
+    data object Installed : PackStatus
+    data object Missing : PackStatus
+    data class Downloading(val fraction: Float) : PackStatus
+    data class Failed(val reason: String) : PackStatus
+}
+
+data class PackItem(val key: String, val title: String, val detail: String, val status: PackStatus)
+
+data class VoiceItem(val language: Language, val status: Speaker.VoiceStatus?)
+
+data class SetupState(
+    val speechPacks: List<PackItem> = emptyList(),
+    val translationPacks: List<PackItem> = emptyList(),
+    val voices: List<VoiceItem> = emptyList(),
+) {
+    val ready: Boolean
+        get() = (speechPacks + translationPacks).let { all ->
+            all.isNotEmpty() && all.all { it.status == PackStatus.Installed }
+        }
+}
+
+class SetupViewModel(private val app: Application, private val c: AppContainer) : ViewModel() {
+    private val settings = c.settings.current
+    private val languages = listOf(settings.pair.near, settings.pair.far).distinct()
+    private val specs: List<ModelSpec> =
+        (listOf(ModelCatalog.sileroVad) + languages.map { ModelCatalog.recogniserFor(it, settings.asrModel) })
+            .distinctBy { it.id }
+    /** English is built into ML Kit. */
+    private val mlKitLanguages = languages.filter { it != Language.ENGLISH }
+
+    private val _state = MutableStateFlow(
+        SetupState(
+            speechPacks = specs.map { packItem(it, if (c.modelStore.isInstalled(it)) PackStatus.Installed else PackStatus.Missing) },
+            translationPacks = mlKitLanguages.map { mlKitItem(it, PackStatus.Missing) },
+            voices = languages.map { VoiceItem(it, null) },
+        )
+    )
+    val state: StateFlow<SetupState> = _state.asStateFlow()
+
+    init {
+        specs.forEach { spec ->
+            viewModelScope.launch {
+                ModelDownloadWorker.observe(app, spec).collect { info -> onWorkInfo(spec, info) }
+            }
+        }
+        viewModelScope.launch { refreshMlKit() }
+        refreshVoices()
+    }
+
+    private fun packItem(spec: ModelSpec, status: PackStatus) =
+        PackItem(spec.id, spec.displayName, "about ${spec.approxDownloadMb} MB · ${spec.licence}", status)
+
+    private fun mlKitItem(lang: Language, status: PackStatus) =
+        PackItem("mlkit-${lang.code}", "Translation: ${lang.englishName} ↔ English (ML Kit)", "about 30 MB", status)
+
+    private fun onWorkInfo(spec: ModelSpec, info: WorkInfo?) {
+        val status = when {
+            c.modelStore.isInstalled(spec) -> PackStatus.Installed
+            info == null -> PackStatus.Missing
+            info.state == WorkInfo.State.RUNNING ->
+                PackStatus.Downloading(info.progress.getFloat(ModelDownloadWorker.KEY_PROGRESS, 0f))
+            info.state == WorkInfo.State.ENQUEUED || info.state == WorkInfo.State.BLOCKED ->
+                PackStatus.Downloading(0f)
+            info.state == WorkInfo.State.FAILED ->
+                PackStatus.Failed(info.outputData.getString(ModelDownloadWorker.KEY_ERROR) ?: "Download failed")
+            else -> PackStatus.Missing
+        }
+        _state.update { s ->
+            s.copy(speechPacks = s.speechPacks.map { if (it.key == spec.id) packItem(spec, status) else it })
+        }
+    }
+
+    private suspend fun refreshMlKit() {
+        mlKitLanguages.forEach { lang ->
+            val ok = runCatching { c.translator.isDownloaded(lang) }.getOrDefault(false)
+            setMlKit(lang, if (ok) PackStatus.Installed else PackStatus.Missing)
+        }
+    }
+
+    private fun setMlKit(lang: Language, status: PackStatus) = _state.update { s ->
+        s.copy(translationPacks = s.translationPacks.map { if (it.key == "mlkit-${lang.code}") mlKitItem(lang, status) else it })
+    }
+
+    fun refreshVoices() {
+        viewModelScope.launch {
+            val voices = languages.map { VoiceItem(it, c.speaker.voiceStatus(it)) }
+            _state.update { it.copy(voices = voices) }
+        }
+    }
+
+    fun downloadAll() {
+        specs.filterNot(c.modelStore::isInstalled).forEach { ModelDownloadWorker.enqueue(app, it) }
+        mlKitLanguages.forEach { lang ->
+            val current = _state.value.translationPacks.first { it.key == "mlkit-${lang.code}" }.status
+            if (current == PackStatus.Installed || current is PackStatus.Downloading) return@forEach
+            viewModelScope.launch {
+                setMlKit(lang, PackStatus.Downloading(-1f))
+                runCatching { c.translator.download(lang) }
+                    .onSuccess { setMlKit(lang, PackStatus.Installed) }
+                    .onFailure { setMlKit(lang, PackStatus.Failed(it.message ?: "Download failed")) }
+            }
+        }
+    }
+}

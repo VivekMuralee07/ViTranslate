@@ -1,0 +1,63 @@
+package com.vitranslate.core
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class Settings(
+    val pair: LanguagePair = LanguagePair(Language.ENGLISH, Language.HINDI),
+    /** Silence after speech that ends a turn. The plan's default is 500 ms. */
+    val endSilenceMs: Int = 500,
+    /** Speech longer than this is cut and translated. */
+    val maxTurnSeconds: Int = 15,
+    /** Recogniser model id per language; see ModelCatalog. */
+    val asrModel: Map<Language, String> = emptyMap(),
+    /** Show per-turn latency under the captions, for checking the Gate 1 and 2 targets. */
+    val showLatency: Boolean = true,
+    /** Speak translations aloud; off gives captions only. */
+    val speakTranslations: Boolean = true,
+)
+
+/** Small settings store on SharedPreferences, exposed as a StateFlow. */
+class AppSettings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _settings = MutableStateFlow(load())
+    val settings: StateFlow<Settings> = _settings.asStateFlow()
+
+    val current: Settings get() = _settings.value
+
+    fun update(transform: (Settings) -> Settings) {
+        val next = transform(_settings.value)
+        _settings.value = next
+        save(next)
+    }
+
+    private fun load(): Settings {
+        val defaults = Settings()
+        return Settings(
+            pair = LanguagePair(
+                near = Language.fromCode(prefs.getString("near", defaults.pair.near.code)!!),
+                far = Language.fromCode(prefs.getString("far", defaults.pair.far.code)!!),
+            ),
+            endSilenceMs = prefs.getInt("endSilenceMs", defaults.endSilenceMs),
+            maxTurnSeconds = prefs.getInt("maxTurnSeconds", defaults.maxTurnSeconds),
+            asrModel = Language.entries.mapNotNull { lang ->
+                prefs.getString("asr_${lang.code}", null)?.let { lang to it }
+            }.toMap(),
+            showLatency = prefs.getBoolean("showLatency", defaults.showLatency),
+            speakTranslations = prefs.getBoolean("speakTranslations", defaults.speakTranslations),
+        )
+    }
+
+    private fun save(s: Settings) = prefs.edit {
+        putString("near", s.pair.near.code)
+        putString("far", s.pair.far.code)
+        putInt("endSilenceMs", s.endSilenceMs)
+        putInt("maxTurnSeconds", s.maxTurnSeconds)
+        s.asrModel.forEach { (lang, id) -> putString("asr_${lang.code}", id) }
+        putBoolean("showLatency", s.showLatency)
+        putBoolean("speakTranslations", s.speakTranslations)
+    }
+}
