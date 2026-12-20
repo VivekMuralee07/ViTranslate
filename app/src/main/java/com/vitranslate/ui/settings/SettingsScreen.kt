@@ -2,6 +2,8 @@ package com.vitranslate.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -124,15 +126,18 @@ fun SettingsScreen(onDone: () -> Unit) {
                     }
                 }
             }
+            HorizontalDivider()
+            UpdateSection(c)
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LanguageChooser(label: String, selected: Language, onSelect: (Language) -> Unit) {
     Column {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Language.entries.forEach { lang ->
                 FilterChip(
                     selected = lang == selected,

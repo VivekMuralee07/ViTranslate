@@ -3,6 +3,7 @@ package com.vitranslate.pipeline
 import android.os.SystemClock
 import android.util.Log
 import com.vitranslate.audio.MicRecorder
+import com.vitranslate.core.ChineseScript
 import com.vitranslate.core.Language
 import com.vitranslate.core.LanguagePair
 import com.vitranslate.core.Side
@@ -152,7 +153,7 @@ class ConversationEngine(
                     partialJob = launch {
                         while (isActive) {
                             delay(SLOW_PARTIAL_INTERVAL_MS)
-                            val p = TextCleanup.clean(recogniser.partial())
+                            val p = ChineseScript.forReader(TextCleanup.clean(recogniser.partial()), lang)
                             _state.update { if (it.phase == Phase.LISTENING) it.copy(partial = p) else it }
                         }
                     }
@@ -163,7 +164,7 @@ class ConversationEngine(
                     val speaking = detector.accept(chunk)
                     if (speaking) lastSpeechAt = SystemClock.elapsedRealtime()
                     if (recogniser.partialIsCheap) {
-                        val p = TextCleanup.clean(recogniser.partial())
+                        val p = ChineseScript.forReader(TextCleanup.clean(recogniser.partial()), lang)
                         _state.update { it.copy(partial = p) }
                     }
                     end = turn.update(speaking, chunk.size * 1000 / MicRecorder.SAMPLE_RATE)
@@ -180,7 +181,9 @@ class ConversationEngine(
                 }
 
                 _state.update { it.copy(phase = Phase.RECOGNISING) }
-                val text = TextCleanup.clean(recogniser.finish())
+                // Recognisers write Simplified Chinese; translate that, show Traditional where the reader needs it.
+                val recognised = TextCleanup.clean(recogniser.finish())
+                val text = ChineseScript.forReader(recognised, lang)
                 val recognisedAt = SystemClock.elapsedRealtime()
                 if (text.isBlank()) {
                     finishTurn(message = "Didn't catch that, try again")
@@ -189,7 +192,7 @@ class ConversationEngine(
 
                 _state.update { it.copy(phase = Phase.TRANSLATING, partial = text) }
                 val target = config.pair.languageOf(config.pair.otherSide(side))
-                val translated = translator.translate(text, lang, target)
+                val translated = ChineseScript.forReader(translator.translate(recognised, lang, target), target)
                 val translatedAt = SystemClock.elapsedRealtime()
 
                 val latency = TurnLatency(

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -57,6 +58,7 @@ import com.vitranslate.pipeline.EngineState
 import com.vitranslate.pipeline.Line
 import com.vitranslate.pipeline.Phase
 import com.vitranslate.ui.containerViewModel
+import com.vitranslate.update.UpdateState
 
 /**
  * Face-to-face split screen. The phone lies flat between two people: the bottom half
@@ -100,7 +102,8 @@ fun ConversationScreen(onHistory: () -> Unit, onSettings: () -> Unit) {
                 onReplay = { vm.replay(it, Side.FAR) },
                 modifier = Modifier.weight(1f).rotate(180f),
             )
-            MiddleBar(state, onHistory, onSettings)
+            val update by vm.updates.collectAsStateWithLifecycle()
+            MiddleBar(state, updateReady = update.needsAttention(), onHistory, onSettings)
             Half(
                 viewer = Side.NEAR,
                 language = vm.pair.near,
@@ -116,7 +119,7 @@ fun ConversationScreen(onHistory: () -> Unit, onSettings: () -> Unit) {
 }
 
 @Composable
-private fun MiddleBar(state: EngineState, onHistory: () -> Unit, onSettings: () -> Unit) {
+private fun MiddleBar(state: EngineState, updateReady: Boolean, onHistory: () -> Unit, onSettings: () -> Unit) {
     HorizontalDivider()
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -138,6 +141,11 @@ private fun MiddleBar(state: EngineState, onHistory: () -> Unit, onSettings: () 
             modifier = Modifier.weight(1f),
             maxLines = 2,
         )
+        if (updateReady) {
+            IconButton(onClick = onSettings) {
+                Icon(Icons.Default.SystemUpdate, "Update available", tint = MaterialTheme.colorScheme.primary)
+            }
+        }
         IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
     }
     HorizontalDivider()
@@ -289,3 +297,6 @@ private fun TalkButton(side: Side, language: Language, state: EngineState, onTal
         }
     }
 }
+
+private fun UpdateState.needsAttention() =
+    this is UpdateState.Available || this is UpdateState.NeedsPermission || this is UpdateState.AwaitingConfirmation
