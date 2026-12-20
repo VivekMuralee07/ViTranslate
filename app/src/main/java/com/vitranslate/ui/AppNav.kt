@@ -37,9 +37,15 @@ fun AppNav() {
             SetupScreen(onReady = toConversation, onSettings = { nav.navigate(Routes.SETTINGS) })
         }
         composable(Routes.CONVERSATION) {
+            val container = appContainer()
             ConversationScreen(
                 onHistory = { nav.navigate(Routes.HISTORY) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
+                // Swapping reloads the recognisers, so it goes back through setup.
+                onSwap = {
+                    container.settings.update { it.copy(pair = it.pair.swapped()) }
+                    toSetup()
+                },
             )
         }
         composable(Routes.HISTORY) {

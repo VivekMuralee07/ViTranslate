@@ -107,6 +107,10 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     packaging {
         jniLibs.useLegacyPackaging = false
         resources.excludes += setOf("META-INF/{AL2.0,LGPL2.1}", "META-INF/LICENSE*", "META-INF/NOTICE*")
@@ -152,4 +156,22 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.json)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+}
+
+// Screenshot tests render the screens on the JVM (Robolectric + Roborazzi). They are slow,
+// so they run only with -Pscreenshots, which writes PNGs to docs/screenshots.
+tasks.withType<Test>().configureEach {
+    if (project.hasProperty("screenshots")) {
+        systemProperty("roborazzi.test.record", "true")
+        systemProperty("screenshots.dir", rootProject.file("docs/screenshots").path)
+        filter.includeTestsMatching("com.vitranslate.screenshots.*")
+    } else {
+        exclude("**/screenshots/**")
+    }
 }

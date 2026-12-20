@@ -1,0 +1,177 @@
+package com.vitranslate.screenshots
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalInspectionMode
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.vitranslate.core.Language
+import com.vitranslate.core.LanguagePair
+import com.vitranslate.core.Settings
+import com.vitranslate.core.Side
+import com.vitranslate.data.ConversationEntity
+import com.vitranslate.data.ConversationSummary
+import com.vitranslate.data.UtteranceEntity
+import com.vitranslate.models.ModelCatalog
+import com.vitranslate.pipeline.EngineState
+import com.vitranslate.pipeline.Line
+import com.vitranslate.pipeline.Phase
+import com.vitranslate.pipeline.TurnLatency
+import com.vitranslate.tts.Speaker
+import com.vitranslate.ui.conversation.ConversationContent
+import com.vitranslate.ui.history.HistoryContent
+import com.vitranslate.ui.history.TranscriptContent
+import com.vitranslate.ui.settings.SettingsContent
+import com.vitranslate.ui.settings.UpdateContent
+import com.vitranslate.ui.setup.PackItem
+import com.vitranslate.ui.setup.PackKind
+import com.vitranslate.ui.setup.PackStatus
+import com.vitranslate.ui.setup.SetupContent
+import com.vitranslate.ui.setup.SetupState
+import com.vitranslate.ui.setup.VoiceItem
+import com.vitranslate.ui.theme.ViTranslateTheme
+import com.vitranslate.update.UpdateManifest
+import com.vitranslate.update.UpdateState
+import org.junit.Rule
+import org.junit.Test
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Renders each screen with sample data, light and dark, into docs/screenshots. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w400dp-h860dp-xxhdpi", application = android.app.Application::class)
+class ScreensTest {
+    private val dir = System.getProperty("screenshots.dir") ?: "build/screenshots"
+
+    @get:Rule val compose = createComposeRule()
+
+    /**
+     * Captures [content] in light and dark. The clock is paused so looping animations
+     * (spinners, the breathing mic ring) cannot keep the renderer from settling.
+     */
+    private fun shot(name: String, content: @Composable () -> Unit) {
+        compose.mainClock.autoAdvance = false
+        var dark by mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalInspectionMode provides true) {
+                ViTranslateTheme(darkTheme = dark, content = content)
+            }
+        }
+        for (d in listOf(false, true)) {
+            compose.runOnUiThread { dark = d }
+            Snapshot.sendApplyNotifications()
+            compose.mainClock.advanceTimeBy(1_000)
+            compose.onRoot().captureRoboImage("$dir/$name-${if (d) "dark" else "light"}.png")
+        }
+    }
+
+    private val enHi = LanguagePair(Language.ENGLISH, Language.HINDI)
+
+    private val lines = listOf(
+        Line(1, Side.NEAR, Language.ENGLISH, Language.HINDI, "Where is the railway station?", "रेलवे स्टेशन कहाँ है?", TurnLatency(310, 140, 820)),
+        Line(2, Side.FAR, Language.HINDI, Language.ENGLISH, "सीधे जाइए, फिर बाएँ मुड़िए।", "Go straight, then turn left.", TurnLatency(900, 120)),
+        Line(3, Side.NEAR, Language.ENGLISH, Language.HINDI, "How long does it take to walk?", "पैदल कितना समय लगता है?", TurnLatency(280, 130, 760)),
+    )
+
+    @Test fun conversation() = shot("conversation") {
+        ConversationContent(
+            pair = enHi,
+            state = EngineState(phase = Phase.LISTENING, activeSide = Side.FAR, lines = lines, level = 0.6f),
+            showLatency = true, updateWaiting = false,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+        )
+    }
+
+    @Test fun conversationListening() = shot("conversation-listening") {
+        ConversationContent(
+            pair = enHi,
+            state = EngineState(
+                phase = Phase.LISTENING, activeSide = Side.NEAR, lines = lines.take(2),
+                partial = "Thank you, is there a", level = 0.7f,
+            ),
+            showLatency = true, updateWaiting = true,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+        )
+    }
+
+    @Test fun conversationEmptyMandarin() = shot("conversation-empty-mandarin") {
+        ConversationContent(
+            pair = LanguagePair(Language.ENGLISH, Language.MANDARIN_TAIWAN),
+            state = EngineState(phase = Phase.READY),
+            showLatency = false, updateWaiting = false,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+        )
+    }
+
+    @Test fun setup() = shot("setup") {
+        SetupContent(
+            state = SetupState(
+                pair = LanguagePair(Language.ENGLISH, Language.MANDARIN_TAIWAN),
+                speechPacks = listOf(
+                    PackItem("vad", "Voice detection", "Silero VAD", 2, PackKind.VOICE_DETECTION, PackStatus.Installed),
+                    PackItem("en", "Speech recognition · English", ModelCatalog.zipformerEn.displayName, 72, PackKind.SPEECH, PackStatus.Downloading(0.42f)),
+                    PackItem("zh", "Speech recognition · Mandarin (Taiwan)", ModelCatalog.senseVoice.displayName, 230, PackKind.SPEECH, PackStatus.Missing),
+                ),
+                translationPacks = listOf(
+                    PackItem("mlkit-zh", "Translation · Mandarin (Taiwan) ⇄ English", "Google ML Kit, on-device", 30, PackKind.TRANSLATION, PackStatus.Missing),
+                ),
+                voices = listOf(
+                    VoiceItem(Language.ENGLISH, Speaker.VoiceStatus.READY),
+                    VoiceItem(Language.MANDARIN_TAIWAN, Speaker.VoiceStatus.NEEDS_DOWNLOAD),
+                ),
+            ),
+            onDownload = {}, onGetVoice = {}, onSettings = {},
+        )
+    }
+
+    @Test fun history() = shot("history") {
+        val now = 1_766_246_400_000L // 2025-12-20 16:00 UTC
+        HistoryContent(
+            conversations = listOf(
+                ConversationSummary(1, now - 3_600_000, "en", "hi", 12, "Where is the railway station?"),
+                ConversationSummary(2, now - 7_200_000, "en", "zh-TW", 6, "Two bubble teas, less sugar please"),
+                ConversationSummary(3, now - 90_000_000, "en", "hi", 21, "How much is a ticket to Mysuru?"),
+                ConversationSummary(4, now - 400_000_000, "hi", "en", 4, "नमस्ते, आप कैसे हैं?"),
+            ),
+            onOpen = {}, onBack = {}, now = now,
+        )
+    }
+
+    @Test fun transcript() = shot("transcript") {
+        TranscriptContent(
+            conversation = ConversationEntity(1, 1_766_242_800_000L, "en", "zh-TW"),
+            lines = listOf(
+                UtteranceEntity(1, 1, 0, "NEAR", "en", "zh-TW", "Two bubble teas, less sugar please.", "兩杯珍珠奶茶，少糖。", 300, 120),
+                UtteranceEntity(2, 1, 1, "FAR", "zh-TW", "en", "好的，要冰的還是熱的？", "OK, iced or hot?", 400, 110),
+                UtteranceEntity(3, 1, 2, "NEAR", "en", "zh-TW", "Iced, thank you.", "冰的，謝謝。", 250, 90),
+            ),
+            onBack = {}, onPlay = { _, _ -> }, onShare = {}, onDelete = {},
+        )
+    }
+
+    @Test fun settings() = shot("settings") {
+        SettingsContent(
+            settings = Settings(pair = enHi),
+            onChange = {},
+            isInstalled = { it.id == ModelCatalog.zipformerEn.id || it.id == ModelCatalog.whisperBase.id },
+            onDone = {},
+            updates = {
+                UpdateContent(
+                    state = UpdateState.Available(
+                        UpdateManifest(108, "0.2.8", "https://example.com/a.apk", "0".repeat(64), 1, "Taiwan Mandarin and a new look")
+                    ),
+                    enabled = true, autoUpdate = true,
+                    onAutoUpdate = {}, onCheck = {}, onInstall = {}, onAllowInstalls = {},
+                )
+            },
+        )
+    }
+}

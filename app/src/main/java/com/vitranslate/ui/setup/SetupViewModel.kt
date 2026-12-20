@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import com.vitranslate.AppContainer
 import com.vitranslate.core.Language
+import com.vitranslate.core.LanguagePair
 import com.vitranslate.models.ModelCatalog
 import com.vitranslate.models.ModelDownloadWorker
+import com.vitranslate.models.ModelKind
 import com.vitranslate.models.ModelSpec
 import com.vitranslate.tts.Speaker
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,11 +25,21 @@ sealed interface PackStatus {
     data class Failed(val reason: String) : PackStatus
 }
 
-data class PackItem(val key: String, val title: String, val detail: String, val status: PackStatus)
+enum class PackKind { VOICE_DETECTION, SPEECH, TRANSLATION }
+
+data class PackItem(
+    val key: String,
+    val title: String,
+    val detail: String,
+    val sizeMb: Int,
+    val kind: PackKind,
+    val status: PackStatus,
+)
 
 data class VoiceItem(val language: Language, val status: Speaker.VoiceStatus?)
 
 data class SetupState(
+    val pair: LanguagePair = LanguagePair(Language.ENGLISH, Language.HINDI),
     val speechPacks: List<PackItem> = emptyList(),
     val translationPacks: List<PackItem> = emptyList(),
     val voices: List<VoiceItem> = emptyList(),
@@ -36,6 +48,8 @@ data class SetupState(
         get() = (speechPacks + translationPacks).let { all ->
             all.isNotEmpty() && all.all { it.status == PackStatus.Installed }
         }
+    val missingMb: Int
+        get() = (speechPacks + translationPacks).filter { it.status != PackStatus.Installed }.sumOf { it.sizeMb }
 }
 
 class SetupViewModel(private val app: Application, private val c: AppContainer) : ViewModel() {
@@ -49,6 +63,7 @@ class SetupViewModel(private val app: Application, private val c: AppContainer) 
 
     private val _state = MutableStateFlow(
         SetupState(
+            pair = settings.pair,
             speechPacks = specs.map { packItem(it, if (c.modelStore.isInstalled(it)) PackStatus.Installed else PackStatus.Missing) },
             translationPacks = mlKitLanguages.map { mlKitItem(it, PackStatus.Missing) },
             voices = languages.map { VoiceItem(it, null) },
@@ -66,11 +81,17 @@ class SetupViewModel(private val app: Application, private val c: AppContainer) 
         refreshVoices()
     }
 
-    private fun packItem(spec: ModelSpec, status: PackStatus) =
-        PackItem(spec.id, spec.displayName, "about ${spec.approxDownloadMb} MB · ${spec.licence}", status)
+    private fun packItem(spec: ModelSpec, status: PackStatus): PackItem {
+        val kind = if (spec.kind is ModelKind.SileroVad) PackKind.VOICE_DETECTION else PackKind.SPEECH
+        val title = when (kind) {
+            PackKind.VOICE_DETECTION -> "Voice detection"
+            else -> "Speech recognition · " + spec.languages.filter { it in languages }.joinToString(", ") { it.englishName }
+        }
+        return PackItem(spec.id, title, spec.displayName, spec.approxDownloadMb, kind, status)
+    }
 
     private fun mlKitItem(lang: Language, status: PackStatus) =
-        PackItem("mlkit-${lang.code}", "Translation: ${lang.englishName} ↔ English (ML Kit)", "about 30 MB", status)
+        PackItem("mlkit-${lang.code}", "Translation · ${lang.englishName} ⇄ English", "Google ML Kit, on-device", 30, PackKind.TRANSLATION, status)
 
     private fun onWorkInfo(spec: ModelSpec, info: WorkInfo?) {
         val status = when {

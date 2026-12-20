@@ -25,6 +25,8 @@ enum class Language(
     val translatingNotice: String,
     val tapToSpeak: String,
     val listening: String,
+    /** Shown on an empty half, in this language. */
+    val emptyHint: String,
     /** Show and speak Traditional characters; recognisers and ML Kit produce Simplified. */
     val traditionalChinese: Boolean = false,
 ) {
@@ -38,6 +40,7 @@ enum class Language(
         translatingNotice = "This conversation is being translated on this phone",
         tapToSpeak = "Tap to speak",
         listening = "Listening…",
+        emptyHint = "Tap the microphone and speak English",
     ),
     HINDI(
         code = "hi",
@@ -49,6 +52,7 @@ enum class Language(
         translatingNotice = "इस बातचीत का अनुवाद इस फ़ोन पर हो रहा है",
         tapToSpeak = "बोलने के लिए दबाएँ",
         listening = "सुन रहा है…",
+        emptyHint = "माइक दबाएँ और हिन्दी में बोलें",
     ),
     MANDARIN_TAIWAN(
         code = "zh-TW",
@@ -60,6 +64,7 @@ enum class Language(
         translatingNotice = "這段對話正在這支手機上翻譯",
         tapToSpeak = "按一下說話",
         listening = "正在聆聽…",
+        emptyHint = "按下麥克風，用中文說話",
         traditionalChinese = true,
     );
 
