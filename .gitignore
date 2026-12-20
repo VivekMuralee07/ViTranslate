@@ -9,3 +9,5 @@ captures/
 .cxx/
 # sherpa-onnx AAR is fetched by app/build.gradle.kts at configure time
 app/libs/
+# Locally built APKs for sharing; too large for git
+dist/
