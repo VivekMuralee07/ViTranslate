@@ -1,0 +1,55 @@
+package com.vitranslate.ui
+
+import androidx.compose.runtime.Composable
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.vitranslate.ui.conversation.ConversationScreen
+import com.vitranslate.ui.history.HistoryScreen
+import com.vitranslate.ui.history.TranscriptScreen
+import com.vitranslate.ui.settings.SettingsScreen
+import com.vitranslate.ui.setup.SetupScreen
+
+object Routes {
+    const val SETUP = "setup"
+    const val CONVERSATION = "conversation"
+    const val HISTORY = "history"
+    const val TRANSCRIPT = "transcript/{id}"
+    const val SETTINGS = "settings"
+    fun transcript(id: Long) = "transcript/$id"
+}
+
+@Composable
+fun AppNav() {
+    val nav = rememberNavController()
+    // Every route into a conversation passes through setup, which forwards at once
+    // when the packs for the chosen languages and models are on the phone.
+    val toConversation = {
+        nav.navigate(Routes.CONVERSATION) { popUpTo(Routes.SETUP) { inclusive = true } }
+    }
+    val toSetup = {
+        nav.navigate(Routes.SETUP) { popUpTo(0) { inclusive = true } }
+    }
+    NavHost(navController = nav, startDestination = Routes.SETUP) {
+        composable(Routes.SETUP) {
+            SetupScreen(onReady = toConversation, onSettings = { nav.navigate(Routes.SETTINGS) })
+        }
+        composable(Routes.CONVERSATION) {
+            ConversationScreen(
+                onHistory = { nav.navigate(Routes.HISTORY) },
+                onSettings = { nav.navigate(Routes.SETTINGS) },
+            )
+        }
+        composable(Routes.HISTORY) {
+            HistoryScreen(onOpen = { nav.navigate(Routes.transcript(it)) }, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.TRANSCRIPT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+            TranscriptScreen(id = it.arguments!!.getLong("id"), onBack = { nav.popBackStack() })
+        }
+        composable(Routes.SETTINGS) {
+            SettingsScreen(onDone = toSetup)
+        }
+    }
+}
