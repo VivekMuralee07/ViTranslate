@@ -43,6 +43,19 @@ data class UtteranceEntity(
     @ColumnInfo(defaultValue = "NULL") val recognitionMs: Long?,
     /** Final text to translated text, in ms. */
     @ColumnInfo(defaultValue = "NULL") val translationMs: Long?,
+    /** Translated by the online service (through the relay) rather than on the phone. */
+    @ColumnInfo(defaultValue = "0") val online: Boolean = false,
+)
+
+/** A saved phrase card: something the owner says often, kept in the owner's language. */
+@Entity(tableName = "phrases", indices = [Index("language")])
+data class PhraseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** Language code of [text]. */
+    val language: String,
+    val text: String,
+    val createdAt: Long,
+    @ColumnInfo(defaultValue = "0") val lastUsedAt: Long = 0,
 )
 
 data class ConversationSummary(

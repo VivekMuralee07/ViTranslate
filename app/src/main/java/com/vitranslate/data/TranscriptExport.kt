@@ -27,8 +27,13 @@ object TranscriptExport {
                 val dst = Language.fromCode(u.targetLanguage)
                 appendLine("[${time.format(Date(u.createdAt))}] $who")
                 appendLine("  ${src.englishName}: ${u.sourceText}")
-                appendLine("  ${dst.englishName}: ${u.translatedText}")
+                appendLine("  ${dst.englishName}: ${u.translatedText}${if (u.online) "  (online)" else ""}")
             }
         }
     }
+
+    fun allToText(
+        conversations: List<Pair<ConversationEntity, List<UtteranceEntity>>>,
+        timeZone: TimeZone = TimeZone.getDefault(),
+    ): String = conversations.joinToString("\n${"-".repeat(40)}\n\n") { (c, u) -> toText(c, u, timeZone) }
 }

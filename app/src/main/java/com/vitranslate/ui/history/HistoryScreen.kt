@@ -23,6 +23,11 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
+import kotlinx.coroutines.launch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -54,13 +59,24 @@ import java.util.Date
 class HistoryViewModel(c: AppContainer) : ViewModel() {
     val conversations = c.transcripts.conversations()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val transcripts = c.transcripts
+
+    suspend fun exportAll(): String = transcripts.exportAll()
 }
 
 @Composable
 fun HistoryScreen(onOpen: (Long) -> Unit, onBack: () -> Unit) {
     val vm = containerViewModel { HistoryViewModel(it) }
     val conversations by vm.conversations.collectAsStateWithLifecycle()
-    HistoryContent(conversations, onOpen, onBack)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    HistoryContent(conversations, onOpen, onBack, onExportAll = {
+        scope.launch {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.exportAll())
+            context.startActivity(Intent.createChooser(send, "Export all conversations"))
+        }
+    })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -70,6 +86,7 @@ fun HistoryContent(
     onOpen: (Long) -> Unit,
     onBack: () -> Unit,
     now: Long = System.currentTimeMillis(),
+    onExportAll: () -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -79,6 +96,11 @@ fun HistoryContent(
             LargeTopAppBar(
                 title = { Text("Conversations") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    if (!conversations.isNullOrEmpty()) {
+                        IconButton(onClick = onExportAll) { Icon(Icons.Default.IosShare, "Export all conversations") }
+                    }
+                },
                 scrollBehavior = scroll,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )

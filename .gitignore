@@ -16,3 +16,4 @@ signing/*
 !signing/README.md
 *.jks
 *.keystore
+relay/node_modules/

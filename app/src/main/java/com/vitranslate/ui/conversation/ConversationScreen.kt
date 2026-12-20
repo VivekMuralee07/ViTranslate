@@ -38,7 +38,11 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapVert
-import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -78,7 +82,7 @@ import com.vitranslate.ui.theme.LocalSpeakers
 import com.vitranslate.update.UpdateState
 
 @Composable
-fun ConversationScreen(onHistory: () -> Unit, onSettings: () -> Unit, onSwap: () -> Unit) {
+fun ConversationScreen(onHistory: () -> Unit, onSettings: () -> Unit, onSwap: () -> Unit, onPhrases: () -> Unit) {
     val vm = containerViewModel { ConversationViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     val update by vm.updates.collectAsStateWithLifecycle()
@@ -112,6 +116,8 @@ fun ConversationScreen(onHistory: () -> Unit, onSettings: () -> Unit, onSwap: ()
         onHistory = onHistory,
         onSettings = onSettings,
         onSwap = onSwap,
+        onToggleOnline = vm::toggleOnline,
+        onPhrases = onPhrases,
     )
 }
 
@@ -131,6 +137,8 @@ fun ConversationContent(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onSwap: () -> Unit,
+    onToggleOnline: () -> Unit = {},
+    onPhrases: () -> Unit = {},
 ) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -143,7 +151,7 @@ fun ConversationContent(
                 onReplay = { onReplay(it, Side.FAR) },
                 modifier = Modifier.weight(1f).rotate(180f),
             )
-            ControlBar(state, updateWaiting, onHistory, onSettings, onSwap)
+            ControlBar(state, updateWaiting, onHistory, onSettings, onSwap, onToggleOnline, onPhrases)
             Half(
                 viewer = Side.NEAR,
                 pair = pair,
@@ -164,6 +172,8 @@ private fun ControlBar(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onSwap: () -> Unit,
+    onToggleOnline: () -> Unit,
+    onPhrases: () -> Unit,
 ) {
     val idle = state.phase == Phase.READY || state.phase == Phase.FAILED
     val buttonColors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -179,21 +189,36 @@ private fun ControlBar(
         IconButton(onClick = onHistory, colors = buttonColors) { Icon(Icons.Default.History, "Conversations") }
         IconButton(onClick = onSwap, enabled = idle, colors = buttonColors) { Icon(Icons.Default.SwapVert, "Swap sides") }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            StatusChip(state.phase, state.message ?: statusText(state.phase))
+            StatusChip(state.phase, state.message ?: statusText(state.phase, state.online))
         }
-        if (updateWaiting) {
+        IconButton(onClick = onPhrases, colors = buttonColors) { Icon(Icons.Default.Keyboard, "Type or use a phrase") }
+        if (state.onlineAvailable) {
             IconButton(
-                onClick = onSettings,
-                colors = IconButtonDefaults.filledIconButtonColors(),
-            ) { Icon(Icons.Default.SystemUpdate, "Update available") }
+                onClick = onToggleOnline,
+                enabled = idle,
+                colors = if (state.online) {
+                    IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.secondary)
+                } else {
+                    buttonColors
+                },
+            ) {
+                Icon(
+                    if (state.online) Icons.Default.Cloud else Icons.Default.CloudOff,
+                    if (state.online) "Online mode on; tap for offline" else "Offline; tap for online mode",
+                )
+            }
         }
-        IconButton(onClick = onSettings, colors = buttonColors) { Icon(Icons.Default.Settings, "Settings") }
+        IconButton(onClick = onSettings, colors = buttonColors) {
+            BadgedBox(badge = { if (updateWaiting) Badge() }) {
+                Icon(Icons.Default.Settings, if (updateWaiting) "Settings, update available" else "Settings")
+            }
+        }
     }
 }
 
-private fun statusText(phase: Phase) = when (phase) {
+private fun statusText(phase: Phase, online: Boolean) = when (phase) {
     Phase.LOADING -> "Loading models"
-    Phase.READY -> "Offline · ready"
+    Phase.READY -> if (online) "Online · ready" else "Offline · ready"
     Phase.LISTENING -> "Listening"
     Phase.RECOGNISING -> "Recognising"
     Phase.TRANSLATING -> "Translating"
@@ -232,7 +257,10 @@ private fun Half(
             ) {
                 Pill(language.nativeName, dot = mine.accent)
                 Spacer(Modifier.weight(1f))
-                if (viewer == Side.FAR) {
+                if (state.online) {
+                    // Both people see, in their own language, that speech now leaves the phone.
+                    OnlineNote(language)
+                } else if (viewer == Side.FAR) {
                     // The other person is recorded by a phone they don't own; tell them, in their language.
                     PrivacyNote(language)
                 }
@@ -292,6 +320,32 @@ private fun PrivacyNote(language: Language) {
 }
 
 @Composable
+private fun OnlineNote(language: Language) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .widthIn(max = 240.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            Icons.Default.Cloud,
+            null,
+            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.size(14.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            language.onlineNotice,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            maxLines = 2,
+        )
+    }
+}
+
+@Composable
 private fun EmptyHint(language: Language, modifier: Modifier) {
     Text(
         language.emptyHint,
@@ -341,7 +395,7 @@ private fun Bubble(line: Line, viewer: Side, showLatency: Boolean, onReplay: (Li
                         val l = line.latency
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "text ${l.recognitionMs} ms · translated ${l.captionMs} ms" +
+                            (if (line.online) "online · translated ${l.captionMs} ms" else "text ${l.recognitionMs} ms · translated ${l.captionMs} ms") +
                                 (l.firstSoundMs?.let { " · voice $it ms" } ?: ""),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

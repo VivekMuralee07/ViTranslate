@@ -9,6 +9,7 @@ import androidx.navigation.navArgument
 import com.vitranslate.ui.conversation.ConversationScreen
 import com.vitranslate.ui.history.HistoryScreen
 import com.vitranslate.ui.history.TranscriptScreen
+import com.vitranslate.ui.phrases.PhrasesScreen
 import com.vitranslate.ui.settings.SettingsScreen
 import com.vitranslate.ui.setup.SetupScreen
 
@@ -18,6 +19,7 @@ object Routes {
     const val HISTORY = "history"
     const val TRANSCRIPT = "transcript/{id}"
     const val SETTINGS = "settings"
+    const val PHRASES = "phrases"
     fun transcript(id: Long) = "transcript/$id"
 }
 
@@ -41,6 +43,7 @@ fun AppNav() {
             ConversationScreen(
                 onHistory = { nav.navigate(Routes.HISTORY) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
+                onPhrases = { nav.navigate(Routes.PHRASES) },
                 // Swapping reloads the recognisers, so it goes back through setup.
                 onSwap = {
                     container.settings.update { it.copy(pair = it.pair.swapped()) }
@@ -53,6 +56,9 @@ fun AppNav() {
         }
         composable(Routes.TRANSCRIPT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
             TranscriptScreen(id = it.arguments!!.getLong("id"), onBack = { nav.popBackStack() })
+        }
+        composable(Routes.PHRASES) {
+            PhrasesScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(onDone = toSetup)

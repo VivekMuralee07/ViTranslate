@@ -1,0 +1,25 @@
+# Render Blueprint for ViTranslate's online-mode relay (relay/).
+# Deploy: Render dashboard → New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: vitranslate-relay
+    runtime: node
+    rootDir: relay
+    # The free plan sleeps after 15 idle minutes and takes about a minute to wake;
+    # the app falls back to offline for that turn. Use "starter" to keep it awake.
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Paste this into the app's Settings → Online mode → Relay token.
+      - key: RELAY_TOKEN
+        generateValue: true
+      # Google AI Studio key, for Gemini Live Translate.
+      - key: GEMINI_API_KEY
+        sync: false
+      # Optional: Sarvam key, for mixed Hindi-English speech.
+      - key: SARVAM_API_KEY
+        sync: false

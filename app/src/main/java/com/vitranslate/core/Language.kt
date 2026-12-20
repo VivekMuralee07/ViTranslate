@@ -27,6 +27,10 @@ enum class Language(
     val listening: String,
     /** Shown on an empty half, in this language. */
     val emptyHint: String,
+    /** Shown on both halves while online mode is on, so each person knows their speech leaves the phone. */
+    val onlineNotice: String,
+    /** Phrase cards offered before the owner has saved any, in this language. */
+    val starterPhrases: List<String>,
     /** Show and speak Traditional characters; recognisers and ML Kit produce Simplified. */
     val traditionalChinese: Boolean = false,
 ) {
@@ -41,6 +45,17 @@ enum class Language(
         tapToSpeak = "Tap to speak",
         listening = "Listening…",
         emptyHint = "Tap the microphone and speak English",
+        onlineNotice = "Online: speech is sent over the internet to be translated",
+        starterPhrases = listOf(
+            "Hello, I don't speak your language. Can we use this phone to talk?",
+            "Where is the toilet?",
+            "How much does this cost?",
+            "Please write the address here.",
+            "I am vegetarian. No meat or fish, please.",
+            "Please take me to this address.",
+            "Can you help me? I am lost.",
+            "Thank you very much.",
+        ),
     ),
     HINDI(
         code = "hi",
@@ -53,6 +68,17 @@ enum class Language(
         tapToSpeak = "बोलने के लिए दबाएँ",
         listening = "सुन रहा है…",
         emptyHint = "माइक दबाएँ और हिन्दी में बोलें",
+        onlineNotice = "ऑनलाइन: अनुवाद के लिए आवाज़ इंटरनेट पर भेजी जा रही है",
+        starterPhrases = listOf(
+            "नमस्ते, मुझे आपकी भाषा नहीं आती। क्या हम इस फ़ोन से बात कर सकते हैं?",
+            "शौचालय कहाँ है?",
+            "इसकी कीमत कितनी है?",
+            "कृपया पता यहाँ लिख दीजिए।",
+            "मैं शाकाहारी हूँ। मांस या मछली नहीं, कृपया।",
+            "कृपया मुझे इस पते पर ले चलिए।",
+            "क्या आप मेरी मदद कर सकते हैं? मैं रास्ता भूल गया हूँ।",
+            "बहुत-बहुत धन्यवाद।",
+        ),
     ),
     MANDARIN_TAIWAN(
         code = "zh-TW",
@@ -65,6 +91,17 @@ enum class Language(
         tapToSpeak = "按一下說話",
         listening = "正在聆聽…",
         emptyHint = "按下麥克風，用中文說話",
+        onlineNotice = "線上模式：語音會透過網路傳送翻譯",
+        starterPhrases = listOf(
+            "你好，我不會說你的語言。我們可以用這支手機交談嗎？",
+            "請問廁所在哪裡？",
+            "這個多少錢？",
+            "請把地址寫在這裡。",
+            "我吃素，請不要放肉或魚。",
+            "請載我到這個地址。",
+            "可以幫我一下嗎？我迷路了。",
+            "非常感謝。",
+        ),
         traditionalChinese = true,
     );
 

@@ -1,5 +1,6 @@
 package com.vitranslate.models
 
+import com.vitranslate.core.DeviceTier
 import com.vitranslate.core.Language
 
 /** How a downloaded model is wired into sherpa-onnx. */
@@ -19,6 +20,16 @@ sealed interface ModelKind {
 
     /** SenseVoice Small, decoded per voice segment: Mandarin, Cantonese, English, Japanese, Korean. */
     data class SenseVoice(val model: String, val tokens: String) : ModelKind
+
+    /** Kokoro text-to-speech. [dataDir] is espeak-ng's data, kept as a directory. */
+    data class Kokoro(
+        val model: String,
+        val voices: String,
+        val tokens: String,
+        val lexicons: List<String>,
+        val dataDir: String,
+        val speakerId: Int,
+    ) : ModelKind
 }
 
 /**
@@ -37,6 +48,8 @@ data class ModelSpec(
     /** Languages this model can recognise, for the settings picker. Empty for non-ASR models. */
     val languages: Set<Language> = emptySet(),
     val licence: String,
+    /** Whole directories to keep from the archive, with their contents, e.g. espeak-ng-data. */
+    val dirs: List<String> = emptyList(),
 )
 
 object ModelCatalog {
@@ -117,21 +130,60 @@ object ModelCatalog {
         )
     }
 
-    val all = listOf(sileroVad, zipformerEn, senseVoice, whisperTiny, whisperBase, whisperSmall)
+    /**
+     * Kokoro v1.0 for a natural English voice (af_heart). Its Hindi and Mandarin voices are not
+     * used: sherpa-onnx 2.0.4 has no Hindi lexicon for it, and its author grades the Mandarin
+     * voices D. English words missing from the US lexicon (such as plurals) are in the UK one.
+     */
+    val kokoroEnglish = run {
+        val kind = ModelKind.Kokoro(
+            model = "model.int8.onnx",
+            voices = "voices.bin",
+            tokens = "tokens.txt",
+            lexicons = listOf("lexicon-us-en.txt", "lexicon-gb-en.txt"),
+            dataDir = "espeak-ng-data",
+            speakerId = 3,
+        )
+        ModelSpec(
+            id = "kokoro-en-v1_0",
+            displayName = "Kokoro natural English voice (int8)",
+            approxDownloadMb = 132,
+            kind = kind,
+            files = listOf(kind.model, kind.voices, kind.tokens) + kind.lexicons,
+            fileBaseUrl = null,
+            archiveUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-int8-multi-lang-v1_0.tar.bz2",
+            languages = emptySet(),
+            licence = "Apache-2.0",
+            dirs = listOf(kind.dataDir),
+        )
+    }
+
+    val all = listOf(sileroVad, zipformerEn, senseVoice, whisperTiny, whisperBase, whisperSmall, kokoroEnglish)
 
     fun byId(id: String): ModelSpec? = all.firstOrNull { it.id == id }
 
     fun recognisersFor(language: Language): List<ModelSpec> =
         all.filter { language in it.languages }
 
-    /** Phase 1 defaults; Phase 0 benchmark results should replace these. */
-    fun defaultRecogniser(language: Language): ModelSpec = when (language) {
+    /**
+     * The recogniser to use when the owner has not picked one. Whisper Base takes about a
+     * second per 7 s clip on a fast CPU, so entry-level phones get Tiny for Hindi. SenseVoice
+     * is quick everywhere (real-time factor 0.06 on a Galaxy S10).
+     */
+    fun defaultRecogniser(language: Language, tier: DeviceTier = DeviceTier.MID): ModelSpec = when (language) {
         Language.ENGLISH -> zipformerEn
-        Language.HINDI -> whisperBase
+        Language.HINDI -> if (tier == DeviceTier.LOW) whisperTiny else whisperBase
         Language.MANDARIN_TAIWAN -> senseVoice
     }
 
-    fun recogniserFor(language: Language, chosen: Map<Language, String>): ModelSpec =
+    fun recogniserFor(language: Language, chosen: Map<Language, String>, tier: DeviceTier = DeviceTier.MID): ModelSpec =
         chosen[language]?.let(::byId)?.takeIf { language in it.languages }
-            ?: defaultRecogniser(language)
+            ?: defaultRecogniser(language, tier)
+
+    /** A smaller recogniser to suggest when this one is too slow on the phone, or null. */
+    fun smallerThan(spec: ModelSpec): ModelSpec? = when (spec.id) {
+        whisperSmall.id -> whisperBase
+        whisperBase.id -> whisperTiny
+        else -> null
+    }
 }

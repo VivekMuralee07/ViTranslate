@@ -20,7 +20,17 @@ data class Settings(
     val speakTranslations: Boolean = true,
     /** Download new versions on Wi-Fi and install them (Android may ask to confirm). */
     val autoUpdate: Boolean = true,
-)
+    /** Online mode relay, e.g. wss://vitranslate-relay.onrender.com. Empty means online mode is off. */
+    val relayUrl: String = "",
+    /** Shared secret for the relay (its RELAY_TOKEN). */
+    val relayToken: String = "",
+    /** Online mode: send Hindi turns to Sarvam, which handles mixed Hindi-English speech. */
+    val codeMixHindi: Boolean = false,
+    /** Speak English with the downloaded Kokoro voice instead of the phone's own. */
+    val naturalEnglishVoice: Boolean = false,
+) {
+    val relayConfigured: Boolean get() = relayUrl.isNotBlank() && relayToken.isNotBlank()
+}
 
 /** Small settings store on SharedPreferences, exposed as a StateFlow. */
 class AppSettings(context: Context) {
@@ -51,6 +61,10 @@ class AppSettings(context: Context) {
             showLatency = prefs.getBoolean("showLatency", defaults.showLatency),
             speakTranslations = prefs.getBoolean("speakTranslations", defaults.speakTranslations),
             autoUpdate = prefs.getBoolean("autoUpdate", defaults.autoUpdate),
+            relayUrl = prefs.getString("relayUrl", defaults.relayUrl)!!,
+            relayToken = prefs.getString("relayToken", defaults.relayToken)!!,
+            codeMixHindi = prefs.getBoolean("codeMixHindi", defaults.codeMixHindi),
+            naturalEnglishVoice = prefs.getBoolean("naturalEnglishVoice", defaults.naturalEnglishVoice),
         )
     }
 
@@ -63,5 +77,9 @@ class AppSettings(context: Context) {
         putBoolean("showLatency", s.showLatency)
         putBoolean("speakTranslations", s.speakTranslations)
         putBoolean("autoUpdate", s.autoUpdate)
+        putString("relayUrl", s.relayUrl.trim())
+        putString("relayToken", s.relayToken.trim())
+        putBoolean("codeMixHindi", s.codeMixHindi)
+        putBoolean("naturalEnglishVoice", s.naturalEnglishVoice)
     }
 }

@@ -28,6 +28,14 @@ jobs:
           java-version: "17"
           cache: gradle
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test the relay
+        working-directory: relay
+        run: npm ci && npm test
+
       - name: Check signing secrets
         env:
           KS: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}

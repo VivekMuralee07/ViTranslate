@@ -7,6 +7,14 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.vitranslate.core.Language
 import com.vitranslate.core.LanguagePair
 import com.vitranslate.core.Settings
+import com.vitranslate.core.DeviceProfile
+import com.vitranslate.core.DeviceTier
+import com.vitranslate.data.PhraseEntity
+import com.vitranslate.ui.phrases.PhraseResult
+import com.vitranslate.ui.phrases.PhrasesContent
+import com.vitranslate.ui.phrases.PhrasesState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import com.vitranslate.core.Side
 import com.vitranslate.data.ConversationEntity
 import com.vitranslate.data.ConversationSummary
@@ -157,9 +165,61 @@ class ScreensTest {
         )
     }
 
+    @Test fun conversationOnline() = shot("conversation-online") {
+        ConversationContent(
+            pair = enHi,
+            state = EngineState(
+                phase = Phase.READY, onlineAvailable = true, online = true,
+                lines = lines.take(2) + Line(
+                    4, Side.NEAR, Language.ENGLISH, Language.HINDI, "Is there a shop near the station that sells SIM cards?",
+                    "क्या स्टेशन के पास कोई दुकान है जो सिम कार्ड बेचती है?", TurnLatency(1450, 0, 1620), online = true,
+                ),
+            ),
+            showLatency = true, updateWaiting = true,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+        )
+    }
+
+    private val phraseState = PhrasesState(
+        pair = enHi,
+        input = "Where can I buy a SIM card?",
+        result = PhraseResult(
+            Language.ENGLISH, Language.HINDI, "Where can I buy a SIM card?", "मैं सिम कार्ड कहाँ से खरीद सकता हूँ?", saved = false,
+        ),
+    )
+    private val savedPhrases = listOf(
+        PhraseEntity(1, "en", "Please take me to Hotel Ashoka, MG Road.", 0),
+        PhraseEntity(2, "en", "I am allergic to peanuts.", 0),
+    )
+
+    @Test fun phrases() = shot("phrases") {
+        PhrasesContent(
+            state = phraseState, saved = savedPhrases,
+            onBack = {}, onInput = {}, onTranslate = {}, onSwitchWriter = {}, onUsePhrase = { _, _ -> },
+            onDelete = {}, onPlay = {}, onSave = {}, onClear = {},
+        )
+    }
+
+    @Test fun phrasesShown() = shot("phrases-shown") {
+        PhrasesContent(
+            state = phraseState, saved = savedPhrases,
+            onBack = {}, onInput = {}, onTranslate = {}, onSwitchWriter = {}, onUsePhrase = { _, _ -> },
+            onDelete = {}, onPlay = {}, onSave = {}, onClear = {}, initiallyShowing = true,
+        )
+    }
+
+    @Config(qualifiers = "w400dp-h2300dp-xxhdpi")
     @Test fun settings() = shot("settings") {
         SettingsContent(
-            settings = Settings(pair = enHi),
+            settings = Settings(
+                pair = enHi,
+                relayUrl = "wss://vitranslate-relay.onrender.com",
+                relayToken = "0123456789abcdef",
+                naturalEnglishVoice = true,
+            ),
+            device = DeviceProfile(DeviceTier.MID, 6.0, 8),
+            relayCheck = { Text("Connected: Gemini, Sarvam", style = MaterialTheme.typography.bodySmall) },
+            kokoroPack = { Text("Voice downloaded", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary) },
             onChange = {},
             isInstalled = { it.id == ModelCatalog.zipformerEn.id || it.id == ModelCatalog.whisperBase.id },
             onDone = {},

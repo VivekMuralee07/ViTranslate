@@ -48,7 +48,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vitranslate.BuildConfig
+import com.vitranslate.core.DeviceProfile
+import com.vitranslate.core.DeviceTier
 import com.vitranslate.core.Language
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.vitranslate.core.LanguagePair
 import com.vitranslate.core.Settings
 import com.vitranslate.models.ModelCatalog
@@ -70,6 +78,9 @@ fun SettingsScreen(onDone: () -> Unit) {
         isInstalled = c.modelStore::isInstalled,
         onDone = onDone,
         updates = { UpdateSection(c) },
+        device = c.device,
+        kokoroPack = { KokoroPack(c) },
+        relayCheck = { RelayCheck(c, s) },
     )
 }
 
@@ -81,6 +92,9 @@ fun SettingsContent(
     isInstalled: (ModelSpec) -> Boolean,
     onDone: () -> Unit,
     updates: @Composable () -> Unit,
+    device: DeviceProfile = DeviceProfile(DeviceTier.MID, 8.0, 8),
+    kokoroPack: @Composable () -> Unit = {},
+    relayCheck: @Composable () -> Unit = {},
 ) {
     val s = settings
     val speakers = LocalSpeakers.current
@@ -142,14 +156,66 @@ fun SettingsContent(
             }
 
             SectionCard(
+                "Online mode",
+                Icons.Default.Cloud,
+                subtitle = "Better translation through your own relay to Gemini Live Translate. " +
+                    "Off by default; switch it on per conversation with the cloud button.",
+            ) {
+                OutlinedTextField(
+                    value = s.relayUrl,
+                    onValueChange = { v -> onChange { it.copy(relayUrl = v) } },
+                    label = { Text("Relay address") },
+                    placeholder = { Text("wss://vitranslate-relay.onrender.com") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = s.relayToken,
+                    onValueChange = { v -> onChange { it.copy(relayToken = v) } },
+                    label = { Text("Relay token") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                relayCheck()
+                ToggleRow(
+                    "Mixed Hindi and English",
+                    "Hindi turns go to Sarvam, which keeps English words as spoken. Needs a Sarvam key on the relay.",
+                    s.codeMixHindi,
+                ) { on -> onChange { it.copy(codeMixHindi = on) } }
+            }
+
+            SectionCard(
+                "Voices",
+                Icons.AutoMirrored.Filled.VolumeUp,
+                subtitle = "Hindi and Mandarin use the phone's own voices.",
+            ) {
+                ToggleRow(
+                    "Natural English voice",
+                    if (device.tier.canRunKokoro) {
+                        "Kokoro, on the phone. ${ModelCatalog.kokoroEnglish.approxDownloadMb} MB download; " +
+                            "English may start a moment later."
+                    } else {
+                        "Kokoro is too slow for this phone, so the phone's own voice is used."
+                    },
+                    s.naturalEnglishVoice && device.tier.canRunKokoro,
+                    enabled = device.tier.canRunKokoro,
+                ) { on -> onChange { it.copy(naturalEnglishVoice = on) } }
+                if (s.naturalEnglishVoice && device.tier.canRunKokoro) kokoroPack()
+            }
+
+            SectionCard(
                 "Speech recognition",
                 Icons.Default.RecordVoiceOver,
-                subtitle = "Compare models on your own voice. Missing ones download when you leave.",
+                subtitle = "Defaults suit this phone (${device.summary}). " +
+                    "Compare models on your own voice; missing ones download when you leave.",
             ) {
                 listOf(s.pair.near, s.pair.far).distinct().forEachIndexed { i, lang ->
                     if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Text(lang.englishName, style = MaterialTheme.typography.titleSmall)
-                    val chosen = ModelCatalog.recogniserFor(lang, s.asrModel)
+                    val chosen = ModelCatalog.recogniserFor(lang, s.asrModel, device.tier)
                     ModelCatalog.recognisersFor(lang).forEach { spec ->
                         ModelRow(spec, spec.id == chosen.id, isInstalled(spec)) {
                             onChange { it.copy(asrModel = it.asrModel + (lang to spec.id)) }
@@ -161,7 +227,8 @@ fun SettingsContent(
             SectionCard("App updates", Icons.Default.Info) { updates() }
 
             Text(
-                "ViTranslate ${BuildConfig.VERSION_NAME} · speech by sherpa-onnx · translation by Google ML Kit",
+                "ViTranslate ${BuildConfig.VERSION_NAME} · speech by sherpa-onnx · translation by Google ML Kit" +
+                    " · online by Gemini and Sarvam",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -217,15 +284,21 @@ private fun LabeledSlider(
 }
 
 @Composable
-private fun ToggleRow(label: String, detail: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun ToggleRow(
+    label: String,
+    detail: String?,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
             if (detail != null) {
                 Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

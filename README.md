@@ -2,7 +2,7 @@
 
 Live conversation translator for Android. Two people who share no language talk normally and each reads and hears the other in their own language, **fully offline by default**.
 
-It follows the build plan *Live conversation translator: build plan*. This repository is at **Phase 1 (MVP)**, plus Taiwan Mandarin (from Phase 2) and self-updates:
+It follows the build plan *Live conversation translator: build plan*. This repository has **Phase 1 (MVP)** and **Phase 3 (polish and online)**, plus Taiwan Mandarin (from Phase 2) and self-updates:
 
 | Phase 1 item in the plan | Where it is |
 |---|---|
@@ -13,12 +13,26 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | Transcript saved, replay per line, export to text | `data/`, `ui/history/` |
 | In-app updates from GitHub releases | `update/`, `.github/workflows/release.yml` |
 
+| Phase 3 item in the plan | Where it is |
+|---|---|
+| Online mode through a Node relay to Gemini Live Translate, one provider interface | `relay/`, `render.yaml`, `online/RelayClient.kt`, `pipeline/ConversationEngine.kt` |
+| Code-mix fallback (Hinglish) through Sarvam | `relay/src/providers/sarvam.js`, Settings → Online mode |
+| Kokoro natural English voice, on-device | `tts/KokoroVoice.kt`, `tts/VoiceRouter.kt` |
+| Phrase cards: type, translate, show full screen, save | `ui/phrases/`, `data/PhraseDao.kt` |
+| Export all conversations | `ui/history/HistoryScreen.kt`, `data/TranscriptExport.kt` |
+| Models by phone tier | `core/DeviceTier.kt`, `models/ModelCatalog.kt`, `pipeline/SlowRecognitionAdvisor.kt` |
+
 ## Screens
 
 | Conversation | Setup | History | Settings |
 |---|---|---|---|
 | ![](docs/screenshots/conversation-light.png) | ![](docs/screenshots/setup-light.png) | ![](docs/screenshots/history-light.png) | ![](docs/screenshots/settings-light.png) |
 | ![](docs/screenshots/conversation-dark.png) | ![](docs/screenshots/setup-dark.png) | ![](docs/screenshots/history-dark.png) | ![](docs/screenshots/settings-dark.png) |
+
+| Online mode | Phrase cards | Phrase shown to them |
+|---|---|---|
+| ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) |
+| ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) |
 
 The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
 
@@ -43,6 +57,27 @@ tap talk ─▶ mic 16 kHz mono (noise suppression) ─▶ Silero VAD ─┐
 * **Hearing itself**: the mic is closed while the phone speaks. Tapping a talk button while it speaks cuts the voice off and starts listening.
 * **Latency**: each of your own lines shows *text / translated / voice* times, measured from the moment you stopped speaking. These are the numbers to check against the plan's targets: captions within 0.5 s, voice within 1.5 s, 2.5 s at worst. They are also logged under the `ConversationEngine` tag.
 
+## Online mode
+
+Offline stays the default. Online mode sends speech to Gemini Live Translate through your own small relay, which holds the API keys so they never ship in the app.
+
+1. **Deploy the relay.** On Render, choose *New → Blueprint* and point it at this repository; `render.yaml` creates the `vitranslate-relay` web service from `relay/`. Set `GEMINI_API_KEY` (and `SARVAM_API_KEY` for code-mix). Render generates `RELAY_TOKEN`. The free plan sleeps when idle, so the first connection can take about 30 s. Details and the wire protocol are in [`relay/README.md`](relay/README.md).
+2. **Connect the app.** In **Settings → Online mode**, enter the relay address (for example `vitranslate-relay.onrender.com`) and the `RELAY_TOKEN`, then tap **Test connection**.
+3. **Use it per conversation.** A cloud button appears in the control bar. Online is off at the start of every conversation; while it is on, both halves show a banner saying speech goes over the internet, and online lines are marked in the transcript and in exports.
+
+While online, the phone still records the turn locally. If the relay fails or takes more than 20 s, the turn is translated offline and the line says why. The relay keeps nothing: it forwards audio, logs only timings and errors, and closes idle connections after 5 minutes.
+
+**Mixed Hindi and English.** With **Mixed Hindi and English** on, Hindi → English turns go to Sarvam (Saaras, code-mix mode) instead of Gemini. Sarvam returns text, so the translation is spoken with the phone's voice.
+
+## Voices and phone tiers
+
+* **Natural English voice**: Kokoro (sherpa-onnx, int8, ~130 MB download) speaks English translations. It is offered on mid and high tier phones only. Kokoro skips words it has no pronunciation for, so the app spells numbers out and falls back to the system voice for any sentence with an unknown word (names, for example). Hindi and Mandarin stay on the system voices: Kokoro's Hindi needs a lexicon sherpa-onnx doesn't ship, and its Mandarin voices are weak.
+* **Phone tier** (Settings shows it): low is under 3.5 GB RAM or fewer than 6 cores; high is 7 GB and 8 cores or more. Low tier phones get Whisper tiny for Hindi by default and no Kokoro; high tier phones run the recogniser on 4 threads. After three slow turns in a row (over 2.5 s), the app suggests a smaller model once.
+
+## Phrase cards
+
+The keyboard button opens a page for typing instead of speaking. Translate a sentence, play it, or **Show** it full screen in large type, turned to face the other person. Save frequent sentences as cards; each language comes with a few suggestions.
+
 ## In-app updates
 
 Release builds update themselves outside the Play Store:
@@ -57,7 +92,7 @@ The signing key and the CI secrets are described in [`signing/README.md`](signin
 
 ## Privacy
 
-Audio is processed in memory and dropped; only the text transcript is stored, on the phone. The network is used only to download model packs and app updates. There is no analytics.
+Audio is processed in memory and dropped; only the text transcript is stored, on the phone. Offline, the network is used only to download model packs and app updates. Online mode is opt-in per conversation, always shown by a banner, and goes only to the relay you deploy. There is no analytics.
 
 ## Building
 
@@ -86,9 +121,9 @@ Model files are fetched one by one from the sherpa-onnx Hugging Face repositorie
 * **Not yet run on a device.** This build environment has no emulator acceleration, so the app's UI, audio capture, ML Kit and TTS still need a first run on a real phone.
 * The Hugging Face per-file URLs could not be reached from the build environment. The GitHub archive fallback URLs were checked.
 * **Expect Hindi latency to be the weak point.** Whisper base took 0.9 s to decode a 7 s clip on a desktop CPU, so a phone will likely miss the 1.5 s voice target for long Hindi sentences. Whisper tiny is faster but less accurate. This is exactly the plan's Phase 0 question: measure on your own voice, then try IndicConformer. A new recogniser is one entry in `ModelCatalog` plus a `Recognizer` implementation.
+* **Phase 3 is untested against the live services.** The relay passes its tests with a mock provider, and the Gemini messages were checked against the official SDK's wire format, but no call has gone to Gemini Live Translate or Sarvam with a real key, and the app has not talked to a deployed relay. The Kokoro English voice was checked on a desktop (Whisper transcribed its output correctly) but not on a phone, where it may be slower than real time on mid tier devices.
 * Speech that runs past the maximum length (15 s by default) is cut and translated as one line. Clause-by-clause translation of long speech is still to do.
 
 ## Next phases (from the plan)
 
 * **Phase 2, Conversation**: auto turn-taking, earbuds and listen modes, Kannada and Tamil packs, echo and noise tuning. Taiwanese Hokkien could follow as a listen-only experiment.
-* **Phase 3, Polish and online**: online mode through a small Node relay on Render to Gemini Live Translate, behind one provider interface; code-mix fallback; Kokoro voices; phrase cards; models by phone tier.
