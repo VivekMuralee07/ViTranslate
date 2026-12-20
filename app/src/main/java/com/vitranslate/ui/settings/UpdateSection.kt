@@ -26,6 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vitranslate.AppContainer
 import com.vitranslate.BuildConfig
 import com.vitranslate.update.UpdateInstaller
+import com.vitranslate.update.UpdateManifest
 import com.vitranslate.update.UpdateState
 import kotlinx.coroutines.launch
 
@@ -40,19 +41,57 @@ fun UpdateSection(c: AppContainer) {
         if (UpdateInstaller.canInstall(context)) scope.launch { c.updates.resumeInstall() }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("App updates", style = MaterialTheme.typography.titleMedium)
-        Text("Installed: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
-        if (!c.updates.enabled) {
-            Text("Updates are not configured for this build.", style = MaterialTheme.typography.bodySmall)
+    UpdateContent(
+        state = state,
+        enabled = c.updates.enabled,
+        autoUpdate = settings.autoUpdate,
+        onAutoUpdate = { on ->
+            c.settings.update { it.copy(autoUpdate = on) }
+            c.updates.schedule()
+        },
+        onCheck = { scope.launch { c.updates.check() } },
+        onInstall = { m -> scope.launch { c.updates.downloadAndInstall(m) } },
+        onAllowInstalls = {
+            allowInstalls.launch(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
+            )
+        },
+    )
+}
+
+@Composable
+fun UpdateContent(
+    state: UpdateState,
+    enabled: Boolean,
+    autoUpdate: Boolean,
+    onAutoUpdate: (Boolean) -> Unit,
+    onCheck: () -> Unit,
+    onInstall: (UpdateManifest) -> Unit,
+    onAllowInstalls: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "Installed: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        if (!enabled) {
+            Text(
+                "This is a development build; it doesn't check for updates.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             return@Column
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Download and install updates automatically on Wi-Fi", Modifier.weight(1f))
-            Switch(checked = settings.autoUpdate, onCheckedChange = { on ->
-                c.settings.update { it.copy(autoUpdate = on) }
-                c.updates.schedule()
-            })
+            Column(Modifier.weight(1f)) {
+                Text("Update automatically", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Downloads on Wi-Fi and installs new versions",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = autoUpdate, onCheckedChange = onAutoUpdate)
         }
 
         val status = when (val s = state) {
@@ -68,7 +107,13 @@ fun UpdateSection(c: AppContainer) {
             is UpdateState.AwaitingConfirmation -> "Confirm the install of ${s.versionName} on the system prompt."
             is UpdateState.Failed -> s.reason
         }
-        status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        status?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (state is UpdateState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+        }
         (state as? UpdateState.Downloading)?.let { d ->
             if (d.fraction > 0) LinearProgressIndicator(progress = { d.fraction }, modifier = Modifier.fillMaxWidth())
             else LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -76,20 +121,12 @@ fun UpdateSection(c: AppContainer) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             when (val s = state) {
-                is UpdateState.Available -> Button(onClick = { scope.launch { c.updates.downloadAndInstall(s.manifest) } }) {
-                    Text("Download and install")
-                }
-                is UpdateState.NeedsPermission -> Button(onClick = {
-                    allowInstalls.launch(
-                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
-                    )
-                }) { Text("Allow installs") }
+                is UpdateState.Available -> Button(onClick = { onInstall(s.manifest) }) { Text("Download and install") }
+                is UpdateState.NeedsPermission -> Button(onClick = onAllowInstalls) { Text("Allow installs") }
                 else -> Unit
             }
             val busy = state is UpdateState.Checking || state is UpdateState.Downloading || state is UpdateState.Installing
-            OutlinedButton(onClick = { scope.launch { c.updates.check() } }, enabled = !busy) {
-                Text("Check now")
-            }
+            OutlinedButton(onClick = onCheck, enabled = !busy) { Text("Check now") }
         }
     }
 }

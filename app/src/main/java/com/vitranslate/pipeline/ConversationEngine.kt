@@ -59,6 +59,8 @@ data class EngineState(
     val activeSide: Side? = null,
     /** Words recognised so far in the current turn, shown greyed out. */
     val partial: String = "",
+    /** Mic loudness for the current chunk, 0..1, for the listening animation. */
+    val level: Float = 0f,
     val lines: List<Line> = emptyList(),
     val message: String? = null,
 )
@@ -161,6 +163,8 @@ class ConversationEngine(
 
                 mic.chunks().transformWhile { chunk ->
                     recogniser.accept(chunk)
+                    val level = AudioLevel.of(chunk)
+                    _state.update { if (it.phase == Phase.LISTENING) it.copy(level = level) else it }
                     val speaking = detector.accept(chunk)
                     if (speaking) lastSpeechAt = SystemClock.elapsedRealtime()
                     if (recogniser.partialIsCheap) {
@@ -180,7 +184,7 @@ class ConversationEngine(
                     return@launch
                 }
 
-                _state.update { it.copy(phase = Phase.RECOGNISING) }
+                _state.update { it.copy(phase = Phase.RECOGNISING, level = 0f) }
                 // Recognisers write Simplified Chinese; translate that, show Traditional where the reader needs it.
                 val recognised = TextCleanup.clean(recogniser.finish())
                 val text = ChineseScript.forReader(recognised, lang)
@@ -258,7 +262,7 @@ class ConversationEngine(
     }
 
     private fun finishTurn(message: String? = null) {
-        _state.update { it.copy(phase = Phase.READY, activeSide = null, partial = "", message = message) }
+        _state.update { it.copy(phase = Phase.READY, activeSide = null, partial = "", level = 0f, message = message) }
     }
 
     fun close() {

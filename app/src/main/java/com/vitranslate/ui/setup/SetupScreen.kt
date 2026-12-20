@@ -7,44 +7,59 @@ import android.os.Build
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vitranslate.core.Language
 import com.vitranslate.tts.Speaker
+import com.vitranslate.ui.components.SectionCard
 import com.vitranslate.ui.containerViewModel
+import com.vitranslate.ui.theme.LocalSpeakers
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SetupScreen(onReady: () -> Unit, onSettings: () -> Unit) {
     val context = LocalContext.current
@@ -60,110 +75,196 @@ fun SetupScreen(onReady: () -> Unit, onSettings: () -> Unit) {
         vm.refreshVoices()
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Set up offline translation") },
-                actions = {
-                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
-                },
-            )
+    SetupContent(
+        state = state,
+        onDownload = {
+            if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else vm.downloadAll()
         },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                "Everything runs on this phone. Download these packs once, preferably on Wi-Fi; " +
-                    "after that, conversations work with no network and no audio leaves the phone.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
+        onGetVoice = {
+            runCatching { installVoices.launch(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
+        },
+        onSettings = onSettings,
+    )
+}
 
-            Text("Speech", style = MaterialTheme.typography.titleMedium)
-            state.speechPacks.forEach { PackRow(it) }
-            Text("Translation", style = MaterialTheme.typography.titleMedium)
-            state.translationPacks.forEach { PackRow(it) }
+@Composable
+fun SetupContent(
+    state: SetupState,
+    onDownload: () -> Unit,
+    onGetVoice: () -> Unit,
+    onSettings: () -> Unit,
+) {
+    val packs = state.speechPacks + state.translationPacks
+    val anyMissing = packs.any { it.status == PackStatus.Missing || it.status is PackStatus.Failed }
+    val downloading = packs.any { it.status is PackStatus.Downloading }
 
-            val anyMissing = (state.speechPacks + state.translationPacks)
-                .any { it.status == PackStatus.Missing || it.status is PackStatus.Failed }
-            Button(
-                onClick = {
-                    if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else vm.downloadAll()
-                },
-                enabled = anyMissing,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (anyMissing) "Download packs" else "Downloading…") }
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                    IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
+                }
+                Hero(state)
+                SectionCard(
+                    title = "Offline packs",
+                    icon = Icons.Default.CloudDownload,
+                    subtitle = "Downloaded once. After that, no network is needed and no audio leaves the phone.",
+                ) {
+                    packs.forEach { PackRow(it) }
+                }
+                SectionCard(
+                    title = "Voices",
+                    icon = Icons.Default.RecordVoiceOver,
+                    subtitle = "Translations are spoken with the phone's own voices. Captions work without them.",
+                ) {
+                    state.voices.forEach { VoiceRow(it, onGetVoice) }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
 
-            Spacer(Modifier.size(8.dp))
-            Text("Voices", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Translations are spoken with the phone's own voices. Captions work without them.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            state.voices.forEach { v ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    StatusIcon(v.status == Speaker.VoiceStatus.READY, v.status == null)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("${v.language.englishName} voice")
-                        Text(
-                            when (v.status) {
-                                null -> "Checking…"
-                                Speaker.VoiceStatus.READY -> "Installed"
-                                Speaker.VoiceStatus.NEEDS_DOWNLOAD -> "Voice data needs downloading"
-                                Speaker.VoiceStatus.UNSUPPORTED -> "Not offered by this phone's speech engine"
-                                Speaker.VoiceStatus.ENGINE_UNAVAILABLE -> "No text-to-speech engine found"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    if (v.status == Speaker.VoiceStatus.NEEDS_DOWNLOAD || v.status == Speaker.VoiceStatus.UNSUPPORTED) {
-                        OutlinedButton(onClick = {
-                            runCatching { installVoices.launch(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
-                        }) { Text("Get voice") }
-                    }
+            Surface(color = MaterialTheme.colorScheme.background, shadowElevation = 8.dp) {
+                Button(
+                    onClick = onDownload,
+                    enabled = anyMissing,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .height(56.dp),
+                ) {
+                    Text(
+                        when {
+                            anyMissing -> "Download ${state.missingMb} MB"
+                            downloading -> "Downloading…"
+                            else -> "Ready"
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Hero(state: SetupState) {
+    val speakers = LocalSpeakers.current
+    Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(speakers.near.accent, speakers.far.accent))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Default.Translate, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(28.dp))
+            }
+        }
+        Text("Talk across languages,\neven offline", style = MaterialTheme.typography.headlineMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LanguageBadge(state.pair.near, speakers.near.accent)
+            Text("⇄", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LanguageBadge(state.pair.far, speakers.far.accent)
+        }
+    }
+}
+
+@Composable
+private fun LanguageBadge(language: Language, color: androidx.compose.ui.graphics.Color) {
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.14f))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(8.dp))
+        Text(language.nativeName, style = MaterialTheme.typography.titleSmall)
     }
 }
 
 @Composable
 private fun PackRow(item: PackItem) {
+    val icon: ImageVector = when (item.kind) {
+        PackKind.VOICE_DETECTION -> Icons.Default.GraphicEq
+        PackKind.SPEECH -> Icons.Default.RecordVoiceOver
+        PackKind.TRANSLATION -> Icons.Default.Translate
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        StatusIcon(item.status == PackStatus.Installed, item.status is PackStatus.Downloading, item.status is PackStatus.Failed)
-        Spacer(Modifier.width(12.dp))
+        Icon(icon, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(item.title)
+            Text(item.title, style = MaterialTheme.typography.bodyLarge)
             val detail = when (val s = item.status) {
                 is PackStatus.Failed -> "Failed: ${s.reason}"
-                PackStatus.Installed -> "Installed"
-                else -> item.detail
+                else -> "${item.detail} · ${item.sizeMb} MB"
             }
-            Text(detail, style = MaterialTheme.typography.bodySmall)
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (item.status is PackStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             (item.status as? PackStatus.Downloading)?.let { d ->
+                Spacer(Modifier.height(6.dp))
                 if (d.fraction > 0f) {
-                    LinearProgressIndicator(progress = { d.fraction }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    LinearProgressIndicator(progress = { d.fraction }, modifier = Modifier.fillMaxWidth().clip(CircleShape))
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                    LinearProgressIndicator(Modifier.fillMaxWidth().clip(CircleShape))
                 }
             }
         }
+        Spacer(Modifier.width(12.dp))
+        StatusMark(item.status)
     }
 }
 
 @Composable
-private fun StatusIcon(done: Boolean, busy: Boolean, failed: Boolean = false) {
-    when {
-        done -> Icon(Icons.Default.CheckCircle, "Ready", tint = MaterialTheme.colorScheme.tertiary)
-        busy -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-        failed -> Icon(Icons.Default.ErrorOutline, "Failed", tint = MaterialTheme.colorScheme.error)
-        else -> Icon(Icons.Default.CheckCircle, "Missing", tint = MaterialTheme.colorScheme.outlineVariant)
+private fun StatusMark(status: PackStatus) {
+    when (status) {
+        PackStatus.Installed -> Icon(Icons.Default.CheckCircle, "Ready", tint = MaterialTheme.colorScheme.tertiary)
+        is PackStatus.Downloading -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        is PackStatus.Failed -> Icon(Icons.Default.ErrorOutline, "Failed", tint = MaterialTheme.colorScheme.error)
+        PackStatus.Missing -> Box(
+            Modifier.size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
+        )
+    }
+}
+
+@Composable
+private fun VoiceRow(v: VoiceItem, onGetVoice: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("${v.language.englishName} voice", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                when (v.status) {
+                    null -> "Checking…"
+                    Speaker.VoiceStatus.READY -> "Installed"
+                    Speaker.VoiceStatus.NEEDS_DOWNLOAD -> "Voice data needs downloading"
+                    Speaker.VoiceStatus.UNSUPPORTED -> "Not offered by this phone's speech engine"
+                    Speaker.VoiceStatus.ENGINE_UNAVAILABLE -> "No text-to-speech engine found"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        when (v.status) {
+            Speaker.VoiceStatus.READY -> Icon(Icons.Default.CheckCircle, "Ready", tint = MaterialTheme.colorScheme.tertiary)
+            Speaker.VoiceStatus.NEEDS_DOWNLOAD, Speaker.VoiceStatus.UNSUPPORTED ->
+                FilledTonalButton(onClick = onGetVoice) { Text("Get voice") }
+            null -> CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+            else -> TextButton(onClick = onGetVoice) { Text("Fix") }
+        }
     }
 }

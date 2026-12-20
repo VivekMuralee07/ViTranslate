@@ -13,6 +13,17 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | Transcript saved, replay per line, export to text | `data/`, `ui/history/` |
 | In-app updates from GitHub releases | `update/`, `.github/workflows/release.yml` |
 
+## Screens
+
+| Conversation | Setup | History | Settings |
+|---|---|---|---|
+| ![](docs/screenshots/conversation-light.png) | ![](docs/screenshots/setup-light.png) | ![](docs/screenshots/history-light.png) | ![](docs/screenshots/settings-light.png) |
+| ![](docs/screenshots/conversation-dark.png) | ![](docs/screenshots/setup-dark.png) | ![](docs/screenshots/history-dark.png) | ![](docs/screenshots/settings-dark.png) |
+
+The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
+
+To regenerate these images (JVM only, no device needed), run `./gradlew :app:testDebugUnitTest -Pscreenshots`.
+
 ## How a turn works
 
 ```
