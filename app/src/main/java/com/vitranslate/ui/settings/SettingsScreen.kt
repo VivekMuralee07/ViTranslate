@@ -3,8 +3,6 @@ package com.vitranslate.ui.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,19 +16,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -42,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -50,14 +42,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vitranslate.BuildConfig
 import com.vitranslate.core.DeviceProfile
 import com.vitranslate.core.DeviceTier
-import com.vitranslate.core.Language
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import com.vitranslate.core.LanguagePair
 import com.vitranslate.core.Settings
 import com.vitranslate.models.ModelCatalog
 import com.vitranslate.models.ModelSpec
@@ -97,7 +87,6 @@ fun SettingsContent(
     relayCheck: @Composable () -> Unit = {},
 ) {
     val s = settings
-    val speakers = LocalSpeakers.current
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -119,20 +108,6 @@ fun SettingsContent(
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SectionCard("Languages", Icons.Default.Language, subtitle = "You sit at the bottom of the screen; they read the top.") {
-                LanguageChooser("Me", s.pair.near, speakers.near.accent) { lang ->
-                    onChange { it.copy(pair = LanguagePair(lang, if (lang == it.pair.far) it.pair.near else it.pair.far)) }
-                }
-                LanguageChooser("Them", s.pair.far, speakers.far.accent) { lang ->
-                    onChange { it.copy(pair = LanguagePair(if (lang == it.pair.near) it.pair.far else it.pair.near, lang)) }
-                }
-                OutlinedButton(onClick = { onChange { it.copy(pair = it.pair.swapped()) } }) {
-                    Icon(Icons.Default.SwapVert, null, Modifier.size(18.dp))
-                    Spacer(Modifier.size(8.dp))
-                    Text("Swap sides")
-                }
-            }
-
             SectionCard("Conversation", Icons.Default.Forum) {
                 LabeledSlider(
                     label = "End a turn after silence",
@@ -234,27 +209,6 @@ fun SettingsContent(
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
             Spacer(Modifier.height(24.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LanguageChooser(label: String, selected: Language, accent: Color, onSelect: (Language) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, style = MaterialTheme.typography.labelLarge, color = accent)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Language.entries.forEach { lang ->
-                FilterChip(
-                    selected = lang == selected,
-                    onClick = { onSelect(lang) },
-                    label = { Text(lang.nativeName) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = accent.copy(alpha = 0.16f),
-                        selectedLabelColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                )
-            }
         }
     }
 }

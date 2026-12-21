@@ -36,7 +36,15 @@ fun AppNav() {
     }
     NavHost(navController = nav, startDestination = Routes.SETUP) {
         composable(Routes.SETUP) {
-            SetupScreen(onReady = toConversation, onSettings = { nav.navigate(Routes.SETTINGS) })
+            val container = appContainer()
+            SetupScreen(
+                onReady = toConversation,
+                onSettings = { nav.navigate(Routes.SETTINGS) },
+                onLanguage = { side, language ->
+                    container.settings.update { it.copy(pair = it.pair.with(side, language)) }
+                    toSetup()
+                },
+            )
         }
         composable(Routes.CONVERSATION) {
             val container = appContainer()
@@ -47,6 +55,12 @@ fun AppNav() {
                 // Swapping reloads the recognisers, so it goes back through setup.
                 onSwap = {
                     container.settings.update { it.copy(pair = it.pair.swapped()) }
+                    toSetup()
+                },
+                // A new language may need its packs, so it also goes through setup, which
+                // forwards at once when they are already on the phone.
+                onLanguage = { side, language ->
+                    container.settings.update { it.copy(pair = it.pair.with(side, language)) }
                     toSetup()
                 },
             )

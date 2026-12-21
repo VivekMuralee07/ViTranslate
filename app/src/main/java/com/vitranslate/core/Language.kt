@@ -301,4 +301,15 @@ data class LanguagePair(val near: Language, val far: Language) {
     fun languageOf(side: Side) = if (side == Side.NEAR) near else far
     fun otherSide(side: Side) = if (side == Side.NEAR) Side.FAR else Side.NEAR
     fun swapped() = LanguagePair(near = far, far = near)
+
+    /** Sets one side's language. Picking the other side's language swaps the two, so they never match. */
+    fun with(side: Side, language: Language): LanguagePair {
+        val other = languageOf(otherSide(side))
+        return when {
+            language == languageOf(side) -> this
+            language == other -> swapped()
+            side == Side.NEAR -> copy(near = language)
+            else -> copy(far = language)
+        }
+    }
 }

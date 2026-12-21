@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.vitranslate.core.Language
 import com.vitranslate.core.LanguagePair
 import com.vitranslate.core.Settings
@@ -65,7 +66,8 @@ class ScreensTest {
      * Captures [content] in light and dark. The clock is paused so looping animations
      * (spinners, the breathing mic ring) cannot keep the renderer from settling.
      */
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    /** [screen] also captures popups such as drop-down menus. */
+    private fun shot(name: String, screen: Boolean = false, content: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false
         var dark by mutableStateOf(false)
         compose.setContent {
@@ -77,7 +79,8 @@ class ScreensTest {
             compose.runOnUiThread { dark = d }
             Snapshot.sendApplyNotifications()
             compose.mainClock.advanceTimeBy(1_000)
-            compose.onRoot().captureRoboImage("$dir/$name-${if (d) "dark" else "light"}.png")
+            val file = "$dir/$name-${if (d) "dark" else "light"}.png"
+            if (screen) captureScreenRoboImage(file) else compose.onRoot().captureRoboImage(file)
         }
     }
 
@@ -107,6 +110,16 @@ class ScreensTest {
             ),
             showLatency = true, updateWaiting = true,
             onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+        )
+    }
+
+    @Test fun conversationLanguageMenu() = shot("conversation-language-menu", screen = true) {
+        ConversationContent(
+            pair = enHi,
+            state = EngineState(phase = Phase.READY, lines = lines),
+            showLatency = false, updateWaiting = false,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+            menuOpenFor = Side.NEAR,
         )
     }
 

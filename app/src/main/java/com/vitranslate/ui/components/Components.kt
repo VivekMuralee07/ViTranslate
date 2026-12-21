@@ -1,6 +1,16 @@
 package com.vitranslate.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextStyle
+import com.vitranslate.core.Language
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -242,4 +252,82 @@ fun loopingFloat(
     val transition = rememberInfiniteTransition(label = label)
     val value by transition.animateFloat(from, to, spec, label = label)
     return value
+}
+
+/**
+ * The language pill doubles as a drop-down: tap it to change this half's language.
+ * Picking the other half's language swaps the two sides.
+ */
+@Composable
+fun LanguageMenu(
+    selected: Language,
+    other: Language,
+    accent: Color,
+    enabled: Boolean,
+    onSelect: (Language) -> Unit,
+    modifier: Modifier = Modifier,
+    initiallyOpen: Boolean = false,
+    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    textStyle: TextStyle = MaterialTheme.typography.labelLarge,
+    verticalPadding: Dp = 6.dp,
+) {
+    var open by remember { mutableStateOf(initiallyOpen) }
+    Box(modifier) {
+        Row(
+            Modifier
+                .clip(CircleShape)
+                .background(container)
+                .clickable(enabled = enabled, onClickLabel = "Change language") { open = true }
+                .padding(start = 12.dp, end = 6.dp, top = verticalPadding, bottom = verticalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
+            Spacer(Modifier.width(8.dp))
+            Text(selected.nativeName, style = textStyle, maxLines = 1)
+            Icon(
+                Icons.Default.ArrowDropDown,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f),
+            )
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = MaterialTheme.shapes.large,
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+        ) {
+            Language.entries.forEach { lang ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(lang.nativeName, style = MaterialTheme.typography.bodyLarge)
+                            val note = when (lang) {
+                                selected -> lang.englishName
+                                other -> "${lang.englishName} · swaps sides"
+                                else -> lang.englishName
+                            }
+                            if (lang.nativeName != lang.englishName || lang == other) {
+                                Text(
+                                    note,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    leadingIcon = {
+                        if (lang == selected) {
+                            Icon(Icons.Default.Check, null, tint = accent)
+                        } else {
+                            Spacer(Modifier.size(24.dp))
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        if (lang != selected) onSelect(lang)
+                    },
+                )
+            }
+        }
+    }
 }

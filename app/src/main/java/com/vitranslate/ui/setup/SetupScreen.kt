@@ -55,13 +55,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vitranslate.core.Language
+import com.vitranslate.core.LanguagePair
+import com.vitranslate.core.Side
 import com.vitranslate.tts.Speaker
 import com.vitranslate.ui.components.SectionCard
 import com.vitranslate.ui.containerViewModel
+import com.vitranslate.ui.components.LanguageMenu
 import com.vitranslate.ui.theme.LocalSpeakers
 
 @Composable
-fun SetupScreen(onReady: () -> Unit, onSettings: () -> Unit) {
+fun SetupScreen(onReady: () -> Unit, onSettings: () -> Unit, onLanguage: (Side, Language) -> Unit) {
     val context = LocalContext.current
     val vm = containerViewModel { SetupViewModel(context.applicationContext as Application, it) }
     val state by vm.state.collectAsStateWithLifecycle()
@@ -85,6 +88,7 @@ fun SetupScreen(onReady: () -> Unit, onSettings: () -> Unit) {
             runCatching { installVoices.launch(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
         },
         onSettings = onSettings,
+        onLanguage = onLanguage,
     )
 }
 
@@ -94,6 +98,7 @@ fun SetupContent(
     onDownload: () -> Unit,
     onGetVoice: () -> Unit,
     onSettings: () -> Unit,
+    onLanguage: (Side, Language) -> Unit = { _, _ -> },
 ) {
     val packs = state.speechPacks + state.translationPacks
     val anyMissing = packs.any { it.status == PackStatus.Missing || it.status is PackStatus.Failed }
@@ -112,7 +117,7 @@ fun SetupContent(
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
                     IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, "Settings") }
                 }
-                Hero(state)
+                Hero(state, onLanguage)
                 SectionCard(
                     title = "Offline packs",
                     icon = Icons.Default.CloudDownload,
@@ -155,7 +160,7 @@ fun SetupContent(
 }
 
 @Composable
-private fun Hero(state: SetupState) {
+private fun Hero(state: SetupState, onLanguage: (Side, Language) -> Unit) {
     val speakers = LocalSpeakers.current
     Column(horizontalAlignment = Alignment.Start, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -171,26 +176,35 @@ private fun Hero(state: SetupState) {
         }
         Text("Talk across languages,\neven offline", style = MaterialTheme.typography.headlineMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            LanguageBadge(state.pair.near, speakers.near.accent)
+            LanguageBadge(state.pair, Side.NEAR, speakers.near.accent, onLanguage)
             Text("⇄", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LanguageBadge(state.pair.far, speakers.far.accent)
+            LanguageBadge(state.pair, Side.FAR, speakers.far.accent, onLanguage)
         }
+        Text(
+            "Tap a language to change it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
 @Composable
-private fun LanguageBadge(language: Language, color: androidx.compose.ui.graphics.Color) {
-    Row(
-        Modifier
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.14f))
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-        Spacer(Modifier.width(8.dp))
-        Text(language.nativeName, style = MaterialTheme.typography.titleSmall)
-    }
+private fun LanguageBadge(
+    pair: LanguagePair,
+    side: Side,
+    color: androidx.compose.ui.graphics.Color,
+    onLanguage: (Side, Language) -> Unit,
+) {
+    LanguageMenu(
+        selected = pair.languageOf(side),
+        other = pair.languageOf(pair.otherSide(side)),
+        accent = color,
+        enabled = true,
+        onSelect = { onLanguage(side, it) },
+        container = color.copy(alpha = 0.14f),
+        textStyle = MaterialTheme.typography.titleSmall,
+        verticalPadding = 8.dp,
+    )
 }
 
 @Composable
