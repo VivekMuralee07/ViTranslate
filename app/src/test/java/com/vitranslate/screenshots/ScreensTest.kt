@@ -30,6 +30,7 @@ import com.vitranslate.ui.conversation.ConversationContent
 import com.vitranslate.ui.history.HistoryContent
 import com.vitranslate.ui.history.TranscriptContent
 import com.vitranslate.ui.settings.SettingsContent
+import com.vitranslate.ui.settings.SettingsTab
 import com.vitranslate.ui.settings.UpdateContent
 import com.vitranslate.ui.setup.PackItem
 import com.vitranslate.ui.setup.PackKind
@@ -184,13 +185,27 @@ class ScreensTest {
         val now = 1_766_246_400_000L // 2025-12-20 16:00 UTC
         HistoryContent(
             conversations = listOf(
-                ConversationSummary(1, now - 3_600_000, "en", "hi", 12, "Where is the railway station?"),
-                ConversationSummary(2, now - 7_200_000, "en", "zh-TW", 6, "Two bubble teas, less sugar please"),
-                ConversationSummary(3, now - 90_000_000, "en", "hi", 21, "How much is a ticket to Mysuru?"),
-                ConversationSummary(4, now - 400_000_000, "hi", "en", 4, "नमस्ते, आप कैसे हैं?"),
+                ConversationSummary(1, now - 3_600_000, "en", "hi", 12, "Where is the railway station?", now - 3_000_000, anyOnline = true),
+                ConversationSummary(2, now - 7_200_000, "en", "zh-TW", 6, "Two bubble teas, less sugar please", now - 7_100_000),
+                ConversationSummary(3, now - 90_000_000, "en", "hi", 21, "How much is a ticket to Mysuru?", now - 89_100_000),
+                ConversationSummary(4, now - 400_000_000, "hi", "en", 4, "नमस्ते, आप कैसे हैं?", now - 399_970_000),
             ),
             onOpen = {}, onBack = {}, now = now,
         )
+    }
+
+    @Test fun historySearch() = shot("history-search") {
+        val now = 1_766_246_400_000L
+        HistoryContent(
+            conversations = listOf(
+                ConversationSummary(2, now - 7_200_000, "en", "zh-TW", 6, "Two bubble teas, less sugar please", now - 7_100_000),
+            ),
+            onOpen = {}, onBack = {}, now = now, query = "tea",
+        )
+    }
+
+    @Test fun historySearchEmpty() = shot("history-search-empty") {
+        HistoryContent(conversations = emptyList(), onOpen = {}, onBack = {}, query = "airport")
     }
 
     @Test fun transcript() = shot("transcript") {
@@ -248,9 +263,22 @@ class ScreensTest {
         )
     }
 
-    @Config(qualifiers = "w400dp-h2300dp-xxhdpi")
-    @Test fun settings() = shot("settings") {
+    @Config(qualifiers = "w400dp-h1600dp-xxhdpi")
+    @Test fun settings() = shot("settings") { SettingsShot(SettingsTab.CONVERSATION) }
+
+    @Config(qualifiers = "w400dp-h1600dp-xxhdpi")
+    @Test fun settingsSpeech() = shot("settings-speech") { SettingsShot(SettingsTab.SPEECH) }
+
+    @Config(qualifiers = "w400dp-h1600dp-xxhdpi")
+    @Test fun settingsOnline() = shot("settings-online") { SettingsShot(SettingsTab.ONLINE) }
+
+    @Config(qualifiers = "w400dp-h1600dp-xxhdpi")
+    @Test fun settingsAbout() = shot("settings-about") { SettingsShot(SettingsTab.ABOUT) }
+
+    @Composable
+    private fun SettingsShot(tab: SettingsTab) {
         SettingsContent(
+            initialTab = tab,
             settings = Settings(
                 pair = enHi,
                 relayUrl = "wss://vitranslate-relay.onrender.com",

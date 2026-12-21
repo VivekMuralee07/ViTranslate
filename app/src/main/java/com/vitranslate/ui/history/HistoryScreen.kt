@@ -1,5 +1,15 @@
 package com.vitranslate.ui.history
 
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,8 +67,17 @@ import java.util.Calendar
 import java.util.Date
 
 class HistoryViewModel(c: AppContainer) : ViewModel() {
-    val conversations = c.transcripts.conversations()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val query = MutableStateFlow("")
+
+    /** All conversations, or those matching the search in their text or languages. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val conversations = query.flatMapLatest { q ->
+        val all = c.transcripts.conversations()
+        if (q.isBlank()) all else combine(all, c.transcripts.search(q.trim())) { list, ids ->
+            val hits = ids.toSet()
+            list.filter { it.id in hits || matchesLanguage(it, q.trim()) }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val transcripts = c.transcripts
 
@@ -69,9 +88,10 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
 fun HistoryScreen(onOpen: (Long) -> Unit, onBack: () -> Unit) {
     val vm = containerViewModel { HistoryViewModel(it) }
     val conversations by vm.conversations.collectAsStateWithLifecycle()
+    val query by vm.query.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    HistoryContent(conversations, onOpen, onBack, onExportAll = {
+    HistoryContent(conversations, onOpen, onBack, query = query, onQuery = { vm.query.value = it }, onExportAll = {
         scope.launch {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.exportAll())
             context.startActivity(Intent.createChooser(send, "Export all conversations"))
@@ -87,6 +107,8 @@ fun HistoryContent(
     onBack: () -> Unit,
     now: Long = System.currentTimeMillis(),
     onExportAll: () -> Unit = {},
+    query: String = "",
+    onQuery: (String) -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -107,7 +129,7 @@ fun HistoryContent(
         },
     ) { padding ->
         val list = conversations
-        if (list != null && list.isEmpty()) {
+        if (list != null && list.isEmpty() && query.isBlank()) {
             EmptyHistory(Modifier.fillMaxSize().padding(padding))
             return@Scaffold
         }
@@ -117,6 +139,17 @@ fun HistoryContent(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            item(key = "search") { SearchField(query, onQuery) }
+            if (list != null && list.isEmpty()) {
+                item(key = "none") {
+                    Text(
+                        "No conversations mention “$query”.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(8.dp),
+                    )
+                }
+            }
             groups.forEach { (label, items) ->
                 item(key = "h-$label") {
                     Text(
@@ -154,62 +187,97 @@ private fun EmptyHistory(modifier: Modifier) {
 }
 
 @Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit) {
+    TextField(
+        value = query,
+        onValueChange = onQuery,
+        placeholder = { Text("Search conversations") },
+        leadingIcon = { Icon(Icons.Default.Search, null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, "Clear search") }
+        },
+        singleLine = true,
+        shape = CircleShape,
+        colors = TextFieldDefaults.colors(
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
 private fun SummaryCard(c: ConversationSummary, onClick: () -> Unit) {
     val near = Language.fromCode(c.nearLanguage)
     val far = Language.fromCode(c.farLanguage)
+    val speakers = LocalSpeakers.current
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            PairBadge(near, far)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                LanguageTag(near, speakers.near.bubble, speakers.near.onBubble)
+                Text("⇄", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LanguageTag(far, speakers.far.bubble, speakers.far.onBubble)
+                Spacer(Modifier.weight(1f))
                 Text(
-                    c.firstLine ?: "",
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    "${DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(c.startedAt))} · " +
-                        "${near.englishName} ⇄ ${far.englishName} · ${c.utteranceCount} lines",
-                    style = MaterialTheme.typography.bodySmall,
+                    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(c.startedAt)),
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                c.firstLine ?: "",
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    summaryMeta(c),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (c.anyOnline) {
+                    Icon(
+                        Icons.Default.Cloud,
+                        "Some lines translated online",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
 
-/** Two overlapping discs with the language codes, in each speaker's colour. */
 @Composable
-private fun PairBadge(near: Language, far: Language) {
-    val speakers = LocalSpeakers.current
-    Box(Modifier.size(width = 68.dp, height = 40.dp)) {
-        CodeDisc(far, speakers.far.bubble, speakers.far.onBubble, Modifier.align(Alignment.CenterEnd))
-        CodeDisc(near, speakers.near.bubble, speakers.near.onBubble, Modifier.align(Alignment.CenterStart))
-    }
+private fun LanguageTag(language: Language, bg: Color, fg: Color) {
+    Text(
+        language.nativeName,
+        style = MaterialTheme.typography.labelLarge,
+        color = fg,
+        modifier = Modifier.clip(CircleShape).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
-@Composable
-private fun CodeDisc(language: Language, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color, modifier: Modifier) {
-    Box(
-        modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
-            .padding(2.dp)
-            .clip(CircleShape)
-            .background(bg),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(language.code.substringBefore('-').uppercase(), style = MaterialTheme.typography.labelMedium, color = fg)
-    }
+internal fun summaryMeta(c: ConversationSummary): String {
+    val minutes = c.lastAt?.let { ((it - c.startedAt) / 60_000).toInt() } ?: 0
+    val length = if (minutes < 1) "under a minute" else "$minutes min"
+    return "$length · ${c.utteranceCount} ${if (c.utteranceCount == 1) "line" else "lines"}"
 }
+
+internal fun matchesLanguage(c: ConversationSummary, query: String): Boolean =
+    listOf(c.nearLanguage, c.farLanguage).map(Language::fromCode).any {
+        it.englishName.contains(query, ignoreCase = true) || it.nativeName.contains(query, ignoreCase = true)
+    }
 
 private fun dayLabel(time: Long, now: Long): String {
     fun dayIndex(t: Long) = Calendar.getInstance().apply { timeInMillis = t }.let {

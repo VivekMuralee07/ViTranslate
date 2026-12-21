@@ -1,5 +1,8 @@
 package com.vitranslate.ui.phrases
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -27,6 +30,7 @@ import androidx.compose.material.icons.filled.BookmarkAdded
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -41,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +53,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -206,6 +215,7 @@ fun PhrasesContent(
         val r = state.result
         if (showing && r != null) {
             BackHandler { showing = false }
+            FullBrightness()
             // Full screen for the other person; turned to face them when the phone lies between you.
             Surface(
                 Modifier.fillMaxSize().clickable { showing = false },
@@ -221,12 +231,26 @@ fun PhrasesContent(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(r.translatedText, fontSize = 40.sp, lineHeight = 48.sp, textAlign = TextAlign.Center, style = AppText.translation)
-                    Spacer(Modifier.height(20.dp))
-                    Text(r.sourceText, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, color = reader.onBubble.copy(alpha = 0.7f))
+                    Text(
+                        r.translatedText,
+                        fontSize = 48.sp,
+                        lineHeight = 56.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        style = AppText.translation,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(Modifier.height(28.dp))
+                    Text(
+                        "You wrote",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = reader.onBubble.copy(alpha = 0.6f),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(r.sourceText, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = reader.onBubble.copy(alpha = 0.75f))
                 }
                 Box(Modifier.fillMaxSize().safeDrawingPadding().padding(8.dp), contentAlignment = Alignment.BottomCenter) {
-                    TextButton(onClick = { showing = false }) {
+                    TextButton(onClick = { showing = false }, colors = ButtonDefaults.textButtonColors(contentColor = reader.onBubble)) {
                         Icon(Icons.Default.Close, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Close")
@@ -243,7 +267,7 @@ private fun SectionLabel(text: String) {
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(top = 10.dp, start = 4.dp),
+        modifier = Modifier.padding(top = 10.dp, start = 4.dp).semantics { heading() },
     )
 }
 
@@ -263,4 +287,27 @@ private fun PhraseCard(text: String, onClick: () -> Unit, onDelete: (() -> Unit)
             }
         }
     }
+}
+
+/** Turns the screen up to full brightness while shown, so the card reads in sunlight; restores it after. */
+@Composable
+private fun FullBrightness() {
+    val context = LocalContext.current
+    DisposableEffect(context) {
+        val window = context.findActivity()?.window
+        val before = window?.attributes?.screenBrightness
+        window?.attributes = window?.attributes?.apply { screenBrightness = 1f }
+        onDispose {
+            if (window != null && before != null) window.attributes = window.attributes.apply { screenBrightness = before }
+        }
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var c: Context? = this
+    while (c is ContextWrapper) {
+        if (c is Activity) return c
+        c = c.baseContext
+    }
+    return null
 }

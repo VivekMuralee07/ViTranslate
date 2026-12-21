@@ -34,7 +34,13 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/conversation-hands-free-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) | ![](docs/screenshots/conversation-language-menu-light.png) |
 | ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/conversation-hands-free-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) | ![](docs/screenshots/conversation-language-menu-dark.png) |
 
+| History search | Settings: Speech | Settings: Online | Settings: About |
+|---|---|---|---|
+| ![](docs/screenshots/history-search-light.png) | ![](docs/screenshots/settings-speech-light.png) | ![](docs/screenshots/settings-online-light.png) | ![](docs/screenshots/settings-about-light.png) |
+
 Tap the language name at the top of either half to pick that person's language from a drop-down list; picking the other person's language swaps the sides. The setup screen has the same picker. The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
+
+The tools (history, status, keyboard, hands-free, settings) sit in one rounded bar between the halves. The talk buttons shrink once the conversation starts, the privacy note shows only before the first line, and new translations appear word by word. Your own lines have a thin edge in your colour, and lines translated online carry a cloud mark. When a translation finishes speaking, a ring pulses on the other person's talk button to show it is their turn. History cards show both languages, the length and the number of lines, and the search box finds words in any line or a language name. Settings are split into Chat, Speech, Online and About tabs. Colours meet WCAG AA contrast, and every icon button has a spoken label.
 
 To regenerate these images (JVM only, no device needed), run `./gradlew :app:testDebugUnitTest -Pscreenshots`.
 
@@ -91,7 +97,7 @@ While online, the phone still records the turn locally. If the relay fails or ta
 
 ## Phrase cards
 
-The keyboard button opens a page for typing instead of speaking. Translate a sentence, play it, or **Show** it full screen in large type, turned to face the other person. Save frequent sentences as cards; each language comes with a few suggestions.
+The keyboard button opens a page for typing instead of speaking. Translate a sentence, play it, or **Show** it full screen in large bold type, turned to face the other person, with the screen at full brightness and your own sentence small underneath. Save frequent sentences as cards; each language comes with a few suggestions.
 
 ## In-app updates
 

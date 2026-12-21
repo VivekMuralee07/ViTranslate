@@ -1,6 +1,11 @@
 package com.vitranslate.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.foundation.border
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.clickable
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
@@ -43,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
@@ -73,15 +79,25 @@ fun MicButton(
     size: Dp = 84.dp,
     /** Show a stop icon while listening; off when a tap starts a turn rather than ending one. */
     showStop: Boolean = listening,
+    /** Changes to play a one-off ring around the button ("your turn"). */
+    cue: Int = 0,
 ) {
+    val ring = remember { Animatable(1f) }
+    LaunchedEffect(cue) {
+        if (cue > 0) {
+            ring.snapTo(0f)
+            ring.animateTo(1f, tween(900, easing = LinearOutSlowInEasing))
+        }
+    }
     val breathe = loopingFloat(
         from = 1f,
-        to = 1.12f,
-        spec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        to = 1.08f,
+        spec = infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         still = 1.06f,
         label = "breathe",
     )
-    val voice by animateFloatAsState(if (listening) level else 0f, spring(stiffness = 400f), label = "voice")
+    // Follows the voice, softly: a low-stiffness, well-damped spring.
+    val voice by animateFloatAsState(if (listening) level else 0f, spring(dampingRatio = 0.85f, stiffness = 180f), label = "voice")
     val container by animateColorAsState(
         when {
             !enabled && !busy -> MaterialTheme.colorScheme.surfaceVariant
@@ -91,6 +107,14 @@ fun MicButton(
     )
 
     Box(Modifier.size(size * 1.55f), contentAlignment = Alignment.Center) {
+        if (ring.value < 1f) {
+            Box(
+                Modifier
+                    .size(size)
+                    .scale(1f + ring.value * 0.5f)
+                    .border(3.dp, colors.accent.copy(alpha = 1f - ring.value), CircleShape)
+            )
+        }
         if (listening) {
             Box(
                 Modifier
@@ -227,7 +251,7 @@ fun SectionCard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
+                    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     if (subtitle != null) {
                         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

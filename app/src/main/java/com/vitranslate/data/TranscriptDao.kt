@@ -17,6 +17,8 @@ interface TranscriptDao {
         """
         SELECT c.id, c.startedAt, c.nearLanguage, c.farLanguage,
                COUNT(u.id) AS utteranceCount,
+               MAX(u.createdAt) AS lastAt,
+               MAX(u.online) AS anyOnline,
                (SELECT sourceText FROM utterances WHERE conversationId = c.id ORDER BY createdAt LIMIT 1) AS firstLine
         FROM conversations c LEFT JOIN utterances u ON u.conversationId = c.id
         GROUP BY c.id
@@ -25,6 +27,15 @@ interface TranscriptDao {
         """
     )
     fun conversations(): Flow<List<ConversationSummary>>
+
+    /** Conversations with a line containing [query], in either language. */
+    @Query(
+        """
+        SELECT DISTINCT conversationId FROM utterances
+        WHERE sourceText LIKE '%' || :query || '%' OR translatedText LIKE '%' || :query || '%'
+        """
+    )
+    fun search(query: String): Flow<List<Long>>
 
     @Query("SELECT * FROM conversations WHERE id = :id")
     suspend fun conversation(id: Long): ConversationEntity?
