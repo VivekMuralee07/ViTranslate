@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.work.WorkInfo
 import com.vitranslate.AppContainer
+import com.google.mlkit.nl.translate.TranslateLanguage
 import com.vitranslate.core.Language
 import com.vitranslate.core.LanguagePair
 import com.vitranslate.models.ModelCatalog
@@ -58,14 +59,18 @@ class SetupViewModel(private val app: Application, private val c: AppContainer) 
     private val recognisers = languages.map { ModelCatalog.recogniserFor(it, settings.asrModel, c.device.tier) }
     private val specs: List<ModelSpec> =
         ModelCatalog.packsFor(settings.pair, settings.asrModel, c.device.tier, settings.handsFree)
-    /** English is built into ML Kit. */
-    private val mlKitLanguages = languages.filter { it != Language.ENGLISH }
+    /** ML Kit models by code, with their titles. English is built in. */
+    private val mlKitModels: List<Pair<String, String>> = buildList {
+        languages.filter { it != Language.ENGLISH }.forEach { add(it.mlKitCode to "${it.englishName} ⇄ English") }
+        // Whisper writes Hindi speech in Urdu script, which is translated with the Urdu model.
+        if (Language.HINDI in languages) add(TranslateLanguage.URDU to "Hindi speech, read as Urdu script")
+    }
 
     private val _state = MutableStateFlow(
         SetupState(
             pair = settings.pair,
             speechPacks = specs.map { packItem(it, if (c.modelStore.isInstalled(it)) PackStatus.Installed else PackStatus.Missing) },
-            translationPacks = mlKitLanguages.map { mlKitItem(it, PackStatus.Missing) },
+            translationPacks = mlKitModels.map { (code, title) -> mlKitItem(code, title, PackStatus.Missing) },
             voices = languages.map { VoiceItem(it, null) },
         )
     )
@@ -92,8 +97,8 @@ class SetupViewModel(private val app: Application, private val c: AppContainer) 
         return PackItem(spec.id, title, spec.displayName, spec.approxDownloadMb, kind, status)
     }
 
-    private fun mlKitItem(lang: Language, status: PackStatus) =
-        PackItem("mlkit-${lang.code}", "Translation · ${lang.englishName} ⇄ English", "Google ML Kit, on-device", 30, PackKind.TRANSLATION, status)
+    private fun mlKitItem(code: String, title: String, status: PackStatus) =
+        PackItem("mlkit-$code", "Translation · $title", "Google ML Kit, on-device", 30, PackKind.TRANSLATION, status)
 
     private fun onWorkInfo(spec: ModelSpec, info: WorkInfo?) {
         val status = when {
@@ -113,14 +118,15 @@ class SetupViewModel(private val app: Application, private val c: AppContainer) 
     }
 
     private suspend fun refreshMlKit() {
-        mlKitLanguages.forEach { lang ->
-            val ok = runCatching { c.translator.isDownloaded(lang) }.getOrDefault(false)
-            setMlKit(lang, if (ok) PackStatus.Installed else PackStatus.Missing)
+        mlKitModels.forEach { (code, _) ->
+            val ok = runCatching { c.translator.isDownloaded(code) }.getOrDefault(false)
+            setMlKit(code, if (ok) PackStatus.Installed else PackStatus.Missing)
         }
     }
 
-    private fun setMlKit(lang: Language, status: PackStatus) = _state.update { s ->
-        s.copy(translationPacks = s.translationPacks.map { if (it.key == "mlkit-${lang.code}") mlKitItem(lang, status) else it })
+    private fun setMlKit(code: String, status: PackStatus) = _state.update { s ->
+        val title = mlKitModels.first { it.first == code }.second
+        s.copy(translationPacks = s.translationPacks.map { if (it.key == "mlkit-$code") mlKitItem(code, title, status) else it })
     }
 
     fun refreshVoices() {
@@ -132,14 +138,14 @@ class SetupViewModel(private val app: Application, private val c: AppContainer) 
 
     fun downloadAll() {
         specs.filterNot(c.modelStore::isInstalled).forEach { ModelDownloadWorker.enqueue(app, it) }
-        mlKitLanguages.forEach { lang ->
-            val current = _state.value.translationPacks.first { it.key == "mlkit-${lang.code}" }.status
+        mlKitModels.forEach { (code, _) ->
+            val current = _state.value.translationPacks.first { it.key == "mlkit-$code" }.status
             if (current == PackStatus.Installed || current is PackStatus.Downloading) return@forEach
             viewModelScope.launch {
-                setMlKit(lang, PackStatus.Downloading(-1f))
-                runCatching { c.translator.download(lang) }
-                    .onSuccess { setMlKit(lang, PackStatus.Installed) }
-                    .onFailure { setMlKit(lang, PackStatus.Failed(it.message ?: "Download failed")) }
+                setMlKit(code, PackStatus.Downloading(-1f))
+                runCatching { c.translator.download(code) }
+                    .onSuccess { setMlKit(code, PackStatus.Installed) }
+                    .onFailure { setMlKit(code, PackStatus.Failed(it.message ?: "Download failed")) }
             }
         }
     }

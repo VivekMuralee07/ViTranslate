@@ -18,6 +18,8 @@ import com.vitranslate.models.ModelKind
 class ClipRecognizer private constructor(
     override val language: Language,
     modelConfig: OfflineModelConfig,
+    /** Per-stream decoder options, e.g. Whisper's token limit. */
+    private val streamOptions: Map<String, String> = emptyMap(),
 ) : Recognizer {
     private val recognizer = OfflineRecognizer(
         assetManager = null,
@@ -45,6 +47,7 @@ class ClipRecognizer private constructor(
         synchronized(lock) {
             val stream = recognizer.createStream()
             try {
+                streamOptions.forEach { (k, v) -> stream.setOption(k, v) }
                 stream.acceptWaveform(samples, MicRecorder.SAMPLE_RATE)
                 recognizer.decode(stream)
                 return recognizer.getResult(stream).text
@@ -64,14 +67,24 @@ class ClipRecognizer private constructor(
                     whisper = OfflineWhisperModelConfig(
                         encoder = resolve(kind.encoder),
                         decoder = resolve(kind.decoder),
-                        language = language.asrCode,
+                        language = whisperLanguage(language),
                         task = "transcribe",
                     ),
                     tokens = resolve(kind.tokens),
                     numThreads = numThreads,
                     provider = "cpu",
                 ),
+                // sherpa-onnx stops Whisper at 6 tokens per second of audio, which cuts Hindi, Thai
+                // and Arabic sentences short; TextCleanup removes the loops a higher limit lets through.
+                streamOptions = mapOf("max_tokens_per_second" to "15"),
             )
+
+        /**
+         * Spoken Hindi and Urdu are one language. Told it is Hindi, Whisper Tiny and Base often write
+         * it in Urdu or Latin letters anyway, and cut it short; told it is Urdu, all sizes transcribed
+         * the test recording completely, in Urdu script, which ML Kit translates well.
+         */
+        fun whisperLanguage(language: Language) = if (language == Language.HINDI) "ur" else language.asrCode
 
         fun senseVoice(language: Language, kind: ModelKind.SenseVoice, resolve: (String) -> String, numThreads: Int) =
             ClipRecognizer(

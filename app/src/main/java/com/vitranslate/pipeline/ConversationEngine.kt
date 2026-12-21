@@ -12,6 +12,7 @@ import com.vitranslate.models.ModelSpec
 import com.vitranslate.speech.LanguageIdentifier
 import com.vitranslate.speech.Punctuator
 import com.vitranslate.speech.Recognizer
+import com.vitranslate.speech.Script
 import com.vitranslate.speech.RecognizerFactory
 import com.vitranslate.speech.TextCleanup
 import com.vitranslate.speech.TurnEnd
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -342,7 +344,7 @@ class ConversationEngine(
                     partialJob = launch {
                         while (isActive) {
                             delay(SLOW_PARTIAL_INTERVAL_MS)
-                            val p = ChineseScript.forReader(TextCleanup.clean(recogniser.partial()), lang)
+                            val p = readablePartial(recogniser.partial(), lang)
                             _state.update { if (it.phase == Phase.LISTENING) it.copy(partial = p) else it }
                         }
                     }
@@ -356,7 +358,7 @@ class ConversationEngine(
                     val speaking = detector.accept(chunk)
                     if (speaking) lastSpeechAt = SystemClock.elapsedRealtime()
                     if (online == null && recogniser.partialIsCheap) {
-                        val p = ChineseScript.forReader(TextCleanup.clean(recogniser.partial()), lang)
+                        val p = readablePartial(recogniser.partial(), lang)
                         _state.update { it.copy(partial = p) }
                     }
                     end = turn.update(speaking, chunk.size * 1000 / MicRecorder.SAMPLE_RATE)
@@ -487,7 +489,12 @@ class ConversationEngine(
             return@coroutineScope failure ?: "No translation came back"
         }
 
-        val heard = ChineseScript.forReader(TextCleanup.clean(online.source.toString()), lang)
+        val heardRaw = TextCleanup.clean(online.source.toString())
+        val heard = if (lang == Language.HINDI && Script.of(heardRaw) == Script.ARABIC) {
+            runCatching { translator.translateUrduScript(heardRaw, Language.HINDI) }.getOrDefault(heardRaw)
+        } else {
+            ChineseScript.forReader(heardRaw, lang)
+        }
         val latency = TurnLatency(recognitionMs = doneAt - lastSpeechAt, translationMs = 0)
         val line = Line(
             id = lineId, side = side, source = lang, target = target,
@@ -529,16 +536,34 @@ class ConversationEngine(
         val recognised = TextCleanup.clean(recogniser.finish()).let { raw ->
             punctuators[lang]?.let { p -> runCatching { p.punctuate(raw) }.getOrDefault(raw) } ?: raw
         }
-        val text = ChineseScript.forReader(recognised, lang)
+        // Whisper writes Hindi in Urdu script (see ClipRecognizer.whisperLanguage): translate it as
+        // Urdu, and show the speaker their words in Devanagari.
+        val urduScript = lang == Language.HINDI && Script.of(recognised) == Script.ARABIC
+        val translation = if (urduScript) {
+            scope.async(Dispatchers.Default) { translator.translateUrduScript(recognised, target) }
+        } else {
+            null
+        }
+        val text = if (urduScript) {
+            runCatching { translator.translateUrduScript(recognised, Language.HINDI) }
+                .onFailure { Log.w(TAG, "Urdu to Hindi script failed", it) }
+                .getOrDefault(recognised)
+        } else {
+            ChineseScript.forReader(recognised, lang)
+        }
         val recognisedAt = SystemClock.elapsedRealtime()
         if (text.isBlank()) {
+            translation?.cancel()
             finishTurn(message = note ?: "Didn't catch that, try again")
             return
         }
         val slowNote = slowRecognition.record(lang, recognisedAt - lastSpeechAt, config.recognisers.getValue(lang))
 
         _state.update { it.copy(phase = Phase.TRANSLATING, partial = text) }
-        val translated = ChineseScript.forReader(translator.translate(recognised, lang, target), target)
+        val translated = ChineseScript.forReader(
+            translation?.await() ?: translator.translate(recognised, lang, target),
+            target,
+        )
         val translatedAt = SystemClock.elapsedRealtime()
 
         val latency = TurnLatency(
@@ -564,6 +589,13 @@ class ConversationEngine(
         } else {
             finishTurn(message = note ?: slowNote)
         }
+    }
+
+    /** Live captions; Hindi in Urdu script is hidden until it is converted at the end of the turn. */
+    private fun readablePartial(raw: String, lang: Language): String {
+        val p = TextCleanup.clean(raw)
+        if (lang == Language.HINDI && Script.of(p) == Script.ARABIC) return ""
+        return ChineseScript.forReader(p, lang)
     }
 
     private fun recordFirstSound(lineId: Long, ms: Long) {

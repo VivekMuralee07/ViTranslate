@@ -51,7 +51,8 @@ tap talk ─▶ mic 16 kHz mono (noise suppression) ─▶ Silero VAD ─┐
 * **Voice detection**: Silero VAD through sherpa-onnx; the end-of-turn rule is `speech/TurnEndDetector.kt` (silence length and maximum turn length are in Settings).
 * **Recognition**: one recogniser per language, chosen in Settings so models can be compared on your own voice.
   * English: streaming Zipformer (int8, ~72 MB). Words appear as they are spoken.
-  * Hindi: Whisper base, multilingual (int8, ~160 MB), with the language locked to Hindi. Partials are refreshed every 1.5 s, greyed out.
+  * Hindi: Whisper base, multilingual (int8, ~160 MB). Told the speech is Hindi, Whisper Tiny and Base often wrote it in Urdu or Latin letters, which ML Kit can't translate as Hindi. Spoken Hindi and Urdu are one language, so Whisper is told it is Urdu: on a real Hindi recording, every model size then wrote the whole sentence correctly in Urdu script. The app translates that with ML Kit's Urdu model (one more 30 MB download) and shows the Hindi speaker their own words in Devanagari, converted through ML Kit too. Live partials are hidden for Hindi until the turn ends.
+  * Whisper is allowed 15 tokens per second of audio, not sherpa-onnx's default of 6, which cut Hindi, Thai and Arabic sentences short; repeated-word loops are removed.
   * Japanese and Korean: SenseVoice Small, the same pack as Mandarin.
   * Spanish, French, German and Italian: Whisper base (tiny on low tier phones).
   * Arabic and Thai: Whisper base, or Whisper small on high tier phones, since base is weak on these two.
