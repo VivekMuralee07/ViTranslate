@@ -119,13 +119,13 @@ object ModelCatalog {
         val kind = ModelKind.SenseVoice(model = "model.int8.onnx", tokens = "tokens.txt")
         ModelSpec(
             id = "sense-voice-2024-07-17",
-            displayName = "SenseVoice Small, Mandarin and English (int8)",
+            displayName = "SenseVoice Small, Mandarin, Japanese, Korean and English (int8)",
             approxDownloadMb = 230,
             kind = kind,
             files = listOf(kind.model, kind.tokens),
             fileBaseUrl = "$HF/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/main",
             archiveUrl = "$GH/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2",
-            languages = setOf(Language.MANDARIN_TAIWAN, Language.ENGLISH),
+            languages = setOf(Language.MANDARIN_TAIWAN, Language.JAPANESE, Language.KOREAN, Language.ENGLISH),
             licence = "FunASR model licence; check before publishing",
         )
     }
@@ -168,12 +168,19 @@ object ModelCatalog {
     /**
      * The recogniser to use when the owner has not picked one. Whisper Base takes about a
      * second per 7 s clip on a fast CPU, so entry-level phones get Tiny for Hindi. SenseVoice
-     * is quick everywhere (real-time factor 0.06 on a Galaxy S10).
+     * is quick everywhere (real-time factor 0.06 on a Galaxy S10) and covers Japanese and Korean.
+     * Whisper Base is weak on Arabic and Thai, so high tier phones start with Small for those.
      */
     fun defaultRecogniser(language: Language, tier: DeviceTier = DeviceTier.MID): ModelSpec = when (language) {
         Language.ENGLISH -> zipformerEn
-        Language.HINDI -> if (tier == DeviceTier.LOW) whisperTiny else whisperBase
-        Language.MANDARIN_TAIWAN -> senseVoice
+        Language.MANDARIN_TAIWAN, Language.JAPANESE, Language.KOREAN -> senseVoice
+        Language.ARABIC, Language.THAI -> when (tier) {
+            DeviceTier.LOW -> whisperTiny
+            DeviceTier.MID -> whisperBase
+            DeviceTier.HIGH -> whisperSmall
+        }
+        Language.HINDI, Language.SPANISH, Language.FRENCH, Language.GERMAN, Language.ITALIAN ->
+            if (tier == DeviceTier.LOW) whisperTiny else whisperBase
     }
 
     fun recogniserFor(language: Language, chosen: Map<Language, String>, tier: DeviceTier = DeviceTier.MID): ModelSpec =

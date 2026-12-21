@@ -7,7 +7,7 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | Phase 1 item in the plan | Where it is |
 |---|---|
 | Push-to-talk buttons, one per side | `ui/conversation/ConversationScreen.kt`, `pipeline/ConversationEngine.kt` |
-| English and Hindi, plus Taiwan Mandarin (Traditional characters) | `core/Language.kt`, `models/ModelCatalog.kt`, `core/ChineseScript.kt` |
+| 11 languages: English, Hindi, Taiwan Mandarin (Traditional characters), Japanese, Korean, Spanish, French, German, Italian, Arabic, Thai | `core/Language.kt`, `models/ModelCatalog.kt`, `core/ChineseScript.kt` |
 | Split-screen captions, top half turned 180°, "translating" notice facing the other person | `ui/conversation/ConversationScreen.kt` |
 | ML Kit translation, system voices | `translate/TextTranslator.kt`, `tts/Speaker.kt` |
 | Transcript saved, replay per line, export to text | `data/`, `ui/history/` |
@@ -52,6 +52,9 @@ tap talk ─▶ mic 16 kHz mono (noise suppression) ─▶ Silero VAD ─┐
 * **Recognition**: one recogniser per language, chosen in Settings so models can be compared on your own voice.
   * English: streaming Zipformer (int8, ~72 MB). Words appear as they are spoken.
   * Hindi: Whisper base, multilingual (int8, ~160 MB), with the language locked to Hindi. Partials are refreshed every 1.5 s, greyed out.
+  * Japanese and Korean: SenseVoice Small, the same pack as Mandarin.
+  * Spanish, French, German and Italian: Whisper base (tiny on low tier phones).
+  * Arabic and Thai: Whisper base, or Whisper small on high tier phones, since base is weak on these two.
   * Taiwan Mandarin: SenseVoice Small (int8, ~230 MB), the plan's pick for Mandarin. Its Simplified output, and ML Kit's, is converted to Traditional characters (Android 10+), and translations are spoken with the phone's zh-TW voice.
   * Whisper tiny, base and small are also offered for any language.
 * **Hearing itself**: the mic is closed while the phone speaks. Tapping a talk button while it speaks cuts the voice off and starts listening.
@@ -122,6 +125,7 @@ Model files are fetched one by one from the sherpa-onnx Hugging Face repositorie
 * The Hugging Face per-file URLs could not be reached from the build environment. The GitHub archive fallback URLs were checked.
 * **Expect Hindi latency to be the weak point.** Whisper base took 0.9 s to decode a 7 s clip on a desktop CPU, so a phone will likely miss the 1.5 s voice target for long Hindi sentences. Whisper tiny is faster but less accurate. This is exactly the plan's Phase 0 question: measure on your own voice, then try IndicConformer. A new recogniser is one entry in `ModelCatalog` plus a `Recognizer` implementation.
 * **Phase 3 is untested against the live services.** The relay passes its tests with a mock provider, and the Gemini messages were checked against the official SDK's wire format, but no call has gone to Gemini Live Translate or Sarvam with a real key, and the app has not talked to a deployed relay. The Kokoro English voice was checked on a desktop (Whisper transcribed its output correctly) but not on a phone, where it may be slower than real time on mid tier devices.
+* **The eight newer languages** (Japanese, Korean, Spanish, French, German, Italian, Arabic, Thai) were checked only partly: SenseVoice transcribed its Japanese and Korean test clips correctly here, but Whisper has not been tried on real speech in the other six, and their interface text and starter phrases were written without a native speaker's review. Arabic is shown right to left. Each person may need to install their language's voice in Android's text-to-speech settings.
 * Speech that runs past the maximum length (15 s by default) is cut and translated as one line. Clause-by-clause translation of long speech is still to do.
 
 ## Next phases (from the plan)
