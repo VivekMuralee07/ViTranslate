@@ -119,6 +119,21 @@ class ScreensTest {
         )
     }
 
+    @Test fun conversationArabic() = shot("conversation-arabic") {
+        ConversationContent(
+            pair = LanguagePair(Language.SPANISH, Language.ARABIC),
+            state = EngineState(
+                phase = Phase.READY,
+                lines = listOf(
+                    Line(1, Side.NEAR, Language.SPANISH, Language.ARABIC, "¿Dónde está la estación de tren?", "أين محطة القطار؟", TurnLatency(420, 150, 900)),
+                    Line(2, Side.FAR, Language.ARABIC, Language.SPANISH, "امشِ مباشرة ثم انعطف يسارًا.", "Siga recto y luego gire a la izquierda.", TurnLatency(980, 130)),
+                ),
+            ),
+            showLatency = false, updateWaiting = false,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+        )
+    }
+
     @Test fun setup() = shot("setup") {
         SetupContent(
             state = SetupState(
