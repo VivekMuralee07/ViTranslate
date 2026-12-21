@@ -56,14 +56,17 @@ data class SetupState(
 class SetupViewModel(private val app: Application, private val c: AppContainer) : ViewModel() {
     private val settings = c.settings.current
     private val languages = listOf(settings.pair.near, settings.pair.far).distinct()
-    private val recognisers = languages.map { ModelCatalog.recogniserFor(it, settings.asrModel, c.device.tier) }
+    private val recognisers = languages.map { ModelCatalog.recogniserFor(it, settings.pair, settings.asrModel, c.device.tier) }
     private val specs: List<ModelSpec> =
         ModelCatalog.packsFor(settings.pair, settings.asrModel, c.device.tier, settings.handsFree)
     /** ML Kit models by code, with their titles. English is built in. */
     private val mlKitModels: List<Pair<String, String>> = buildList {
         languages.filter { it != Language.ENGLISH }.forEach { add(it.mlKitCode to "${it.englishName} ⇄ English") }
         // Whisper writes Hindi speech in Urdu script, which is translated with the Urdu model.
-        if (Language.HINDI in languages) add(TranslateLanguage.URDU to "Hindi speech, read as Urdu script")
+        val hindiRecogniser = languages.indexOf(Language.HINDI).takeIf { it >= 0 }?.let(recognisers::get)
+        if (hindiRecogniser?.kind is ModelKind.Whisper) {
+            add(TranslateLanguage.URDU to "Hindi speech, read as Urdu script")
+        }
     }
 
     private val _state = MutableStateFlow(

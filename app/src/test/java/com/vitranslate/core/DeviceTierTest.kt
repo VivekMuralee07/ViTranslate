@@ -3,6 +3,7 @@ package com.vitranslate.core
 import com.vitranslate.models.ModelCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeviceTierTest {
@@ -25,5 +26,17 @@ class DeviceTierTest {
         val chosen = mapOf(Language.HINDI to ModelCatalog.whisperSmall.id)
         assertEquals(ModelCatalog.whisperSmall, ModelCatalog.recogniserFor(Language.HINDI, chosen, DeviceTier.LOW))
         assertFalse(DeviceTier.LOW.canRunKokoro)
+    }
+
+    @Test fun englishWithAHindiSpeakerGetsTheIndianEnglishModel() {
+        val enHi = com.vitranslate.core.LanguagePair(Language.ENGLISH, Language.HINDI)
+        val enZh = com.vitranslate.core.LanguagePair(Language.ENGLISH, Language.MANDARIN_TAIWAN)
+        assertEquals(ModelCatalog.voskEnIn, ModelCatalog.recogniserFor(Language.ENGLISH, enHi, emptyMap(), DeviceTier.MID))
+        assertEquals(ModelCatalog.zipformerEn, ModelCatalog.recogniserFor(Language.ENGLISH, enZh, emptyMap(), DeviceTier.MID))
+        // A model the owner picked still wins.
+        val chosen = mapOf(Language.ENGLISH to ModelCatalog.zipformerEn.id)
+        assertEquals(ModelCatalog.zipformerEn, ModelCatalog.recogniserFor(Language.ENGLISH, enHi, chosen, DeviceTier.MID))
+        assertTrue(ModelCatalog.voskEnIn in ModelCatalog.packsFor(enHi, emptyMap(), DeviceTier.MID, false))
+        assertTrue(ModelCatalog.punctuationEn in ModelCatalog.packsFor(enHi, emptyMap(), DeviceTier.MID, false))
     }
 }

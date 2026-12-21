@@ -64,5 +64,6 @@ class HandsFreeTest {
         assertFalse(ModelCatalog.whisperTiny in ModelCatalog.packsFor(enZh, emptyMap(), com.vitranslate.core.DeviceTier.MID, false))
         assertNull(ModelCatalog.punctuationFor(Language.HINDI, ModelCatalog.whisperBase))
         assertNotNull(ModelCatalog.punctuationFor(Language.ENGLISH, ModelCatalog.zipformerEn))
+        assertNotNull(ModelCatalog.punctuationFor(Language.ENGLISH, ModelCatalog.voskEnIn))
     }
 }

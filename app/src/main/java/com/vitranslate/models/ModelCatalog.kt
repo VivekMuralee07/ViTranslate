@@ -15,6 +15,12 @@ sealed interface ModelKind {
         val tokens: String,
     ) : ModelKind
 
+    /**
+     * A Vosk (Kaldi nnet3) model exported to ONNX by sherpa-onnx: streaming, with a word
+     * graph trained for one language and accent. The model is the whole directory.
+     */
+    data object Kaldi : ModelKind
+
     /** Whisper, decoded per voice segment. Multilingual; the language is locked per side. */
     data class Whisper(val encoder: String, val decoder: String, val tokens: String) : ModelKind
 
@@ -179,7 +185,28 @@ object ModelCatalog {
         )
     }
 
-    val all = listOf(sileroVad, zipformerEn, senseVoice, whisperTiny, whisperBase, whisperSmall, kokoroEnglish, punctuationEn)
+    private val kaldiDirs = listOf("am", "conf", "graph", "ivector")
+
+    /**
+     * Vosk small Indian English, streaming. On Indian-accented test sentences it heard "two cups
+     * of tea please" where the Zipformer heard "two cups of deep leaves".
+     */
+    val voskEnIn = ModelSpec(
+        id = "vosk-en-in-small-0.4",
+        displayName = "Indian English, streaming Vosk small (int8)",
+        approxDownloadMb = 28,
+        kind = ModelKind.Kaldi,
+        files = emptyList(),
+        fileBaseUrl = null,
+        archiveUrl = "$GH/vosk-model-small-en-in-0.4-onnx-int8.zip",
+        languages = setOf(Language.ENGLISH),
+        licence = "Apache-2.0",
+        dirs = kaldiDirs,
+    )
+
+    val all = listOf(
+        sileroVad, zipformerEn, voskEnIn, senseVoice, whisperTiny, whisperBase, whisperSmall, kokoroEnglish, punctuationEn,
+    )
 
     fun byId(id: String): ModelSpec? = all.firstOrNull { it.id == id }
 
@@ -192,8 +219,9 @@ object ModelCatalog {
      * is quick everywhere (real-time factor 0.06 on a Galaxy S10) and covers Japanese and Korean.
      * Whisper Base is weak on Arabic and Thai, so high tier phones start with Small for those.
      */
-    fun defaultRecogniser(language: Language, tier: DeviceTier = DeviceTier.MID): ModelSpec = when (language) {
-        Language.ENGLISH -> zipformerEn
+    fun defaultRecogniser(language: Language, tier: DeviceTier = DeviceTier.MID, partner: Language? = null): ModelSpec = when (language) {
+        // Someone talking with a Hindi speaker in English is most likely Indian.
+        Language.ENGLISH -> if (partner == Language.HINDI) voskEnIn else zipformerEn
         Language.MANDARIN_TAIWAN, Language.JAPANESE, Language.KOREAN -> senseVoice
         Language.ARABIC, Language.THAI -> when (tier) {
             DeviceTier.LOW -> whisperTiny
@@ -204,13 +232,26 @@ object ModelCatalog {
             if (tier == DeviceTier.LOW) whisperTiny else whisperBase
     }
 
-    fun recogniserFor(language: Language, chosen: Map<Language, String>, tier: DeviceTier = DeviceTier.MID): ModelSpec =
+    fun recogniserFor(
+        language: Language,
+        chosen: Map<Language, String>,
+        tier: DeviceTier = DeviceTier.MID,
+        partner: Language? = null,
+    ): ModelSpec =
         chosen[language]?.let(::byId)?.takeIf { language in it.languages }
-            ?: defaultRecogniser(language, tier)
+            ?: defaultRecogniser(language, tier, partner)
+
+    /** The recogniser for each side of a pair. */
+    fun recogniserFor(language: Language, pair: com.vitranslate.core.LanguagePair, chosen: Map<Language, String>, tier: DeviceTier): ModelSpec =
+        recogniserFor(language, chosen, tier, partner = if (language == pair.near) pair.far else pair.near)
 
     /** The punctuation pack for a recogniser whose output has none, or null. */
     fun punctuationFor(language: Language, recogniser: ModelSpec): ModelSpec? =
-        if (language == Language.ENGLISH && recogniser.kind is ModelKind.StreamingTransducer) punctuationEn else null
+        if (language == Language.ENGLISH && (recogniser.kind is ModelKind.StreamingTransducer || recogniser.kind is ModelKind.Kaldi)) {
+            punctuationEn
+        } else {
+            null
+        }
 
     /**
      * The Whisper model that detects who is speaking in hands-free mode. A Whisper model the
@@ -223,8 +264,8 @@ object ModelCatalog {
     /** Every pack a conversation needs with these settings. */
     fun packsFor(pair: com.vitranslate.core.LanguagePair, chosen: Map<Language, String>, tier: DeviceTier, handsFree: Boolean): List<ModelSpec> {
         val languages = listOf(pair.near, pair.far).distinct()
-        val recognisers = languages.map { recogniserFor(it, chosen, tier) }
-        val punctuation = languages.mapNotNull { punctuationFor(it, recogniserFor(it, chosen, tier)) }
+        val recognisers = languages.map { recogniserFor(it, pair, chosen, tier) }
+        val punctuation = languages.mapNotNull { punctuationFor(it, recogniserFor(it, pair, chosen, tier)) }
         val languageId = if (handsFree) listOf(languageIdFor(recognisers)) else emptyList()
         return (listOf(sileroVad) + recognisers + punctuation + languageId).distinctBy { it.id }
     }

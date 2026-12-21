@@ -113,4 +113,36 @@ class ModelDownloaderTest {
         val result = runCatching { ModelDownloader { dl(archive) }.install(withDir, dir) {} }
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("espeak-ng-data"))
     }
+
+    private fun zip(entries: Map<String, String>): ByteArray {
+        val out = ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { z ->
+            entries.forEach { (name, body) ->
+                z.putNextEntry(java.util.zip.ZipEntry(name))
+                z.write(body.toByteArray())
+                z.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    @Test fun extractsAVoskZipKeepingItsDirectories() {
+        val dir = tmp.newFolder()
+        val vosk = ModelCatalog.voskEnIn
+        val archive = zip(
+            mapOf(
+                "m-onnx-int8/README.md" to "skip",
+                "m-onnx-int8/am/final.int8.onnx" to "AM",
+                "m-onnx-int8/conf/model.conf" to "C",
+                "m-onnx-int8/graph/phones/word_boundary.int" to "W",
+                "m-onnx-int8/ivector/final.ie" to "I",
+                "m-onnx-int8/test_wavs/en.wav" to "skip",
+            )
+        )
+        ModelDownloader { dl(archive) }.install(vosk, dir) {}
+        assertEquals("AM", dir.resolve("am/final.int8.onnx").readText())
+        assertEquals("W", dir.resolve("graph/phones/word_boundary.int").readText())
+        assertFalse(dir.resolve("README.md").exists())
+        assertFalse(dir.resolve("test_wavs").exists())
+    }
 }
