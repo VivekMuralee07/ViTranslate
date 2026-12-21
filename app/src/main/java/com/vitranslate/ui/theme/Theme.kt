@@ -27,7 +27,8 @@ import com.vitranslate.core.Side
 
 private val Lapis = Color(0xFF2F4BD8)
 private val LapisLight = Color(0xFFA9B8FF)
-private val Coral = Color(0xFFD9542F)
+// Deep enough for white text and labels on paper to pass WCAG AA (5.2:1 and 4.7:1).
+private val Coral = Color(0xFFBF4423)
 private val CoralLight = Color(0xFFFF9E80)
 private val Teal = Color(0xFF0F8B7D)
 private val TealLight = Color(0xFF5DD9C7)

@@ -65,4 +65,6 @@ data class ConversationSummary(
     val farLanguage: String,
     val utteranceCount: Int,
     val firstLine: String?,
+    val lastAt: Long? = null,
+    val anyOnline: Boolean = false,
 )

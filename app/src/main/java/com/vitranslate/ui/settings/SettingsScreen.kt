@@ -1,5 +1,11 @@
 package com.vitranslate.ui.settings
 
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -88,8 +94,10 @@ fun SettingsContent(
     device: DeviceProfile = DeviceProfile(DeviceTier.MID, 8.0, 8),
     kokoroPack: @Composable () -> Unit = {},
     relayCheck: @Composable () -> Unit = {},
+    initialTab: SettingsTab = SettingsTab.CONVERSATION,
 ) {
     val s = settings
+    var tab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
@@ -103,136 +111,160 @@ fun SettingsContent(
             )
         },
     ) { padding ->
+      Column(Modifier.fillMaxSize().padding(padding)) {
+        PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
+            SettingsTab.entries.forEachIndexed { i, t ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t.label, maxLines = 1) })
+            }
+        }
         Column(
             Modifier
                 .fillMaxSize()
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SectionCard("Conversation", Icons.Default.Forum) {
-                LabeledSlider(
-                    label = "End a turn after silence",
-                    value = "${s.endSilenceMs} ms",
-                    current = s.endSilenceMs.toFloat(),
-                    range = 300f..1500f,
-                ) { v -> onChange { it.copy(endSilenceMs = (v / 100).roundToInt() * 100) } }
-                LabeledSlider(
-                    label = "Cut long speech at",
-                    value = "${s.maxTurnSeconds} s",
-                    current = s.maxTurnSeconds.toFloat(),
-                    range = 5f..30f,
-                ) { v -> onChange { it.copy(maxTurnSeconds = v.roundToInt()) } }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                ToggleRow("Speak translations aloud", null, s.speakTranslations) { on ->
-                    onChange { it.copy(speakTranslations = on) }
-                }
-                ToggleRow(
-                    "Hands-free",
-                    "Listen all the time and tell who is speaking from their language. " +
-                        "Uses a Whisper model for language detection (100 MB if you don't have one).",
-                    s.handsFree,
-                ) { on -> onChange { it.copy(handsFree = on) } }
-                ToggleRow("Show latency", "Under your own lines, to check speed on this phone", s.showLatency) { on ->
-                    onChange { it.copy(showLatency = on) }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Text("Caption size", style = MaterialTheme.typography.bodyLarge)
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    CAPTION_SIZES.forEachIndexed { i, (label, scale) ->
-                        SegmentedButton(
-                            selected = s.captionScale == scale,
-                            onClick = { onChange { it.copy(captionScale = scale) } },
-                            shape = SegmentedButtonDefaults.itemShape(i, CAPTION_SIZES.size),
-                            label = { Text(label, maxLines = 1) },
-                        )
+            when (SettingsTab.entries[tab]) {
+                SettingsTab.CONVERSATION -> {
+                SectionCard("Conversation", Icons.Default.Forum) {
+                    LabeledSlider(
+                        label = "End a turn after silence",
+                        value = "${s.endSilenceMs} ms",
+                        current = s.endSilenceMs.toFloat(),
+                        range = 300f..1500f,
+                    ) { v -> onChange { it.copy(endSilenceMs = (v / 100).roundToInt() * 100) } }
+                    LabeledSlider(
+                        label = "Cut long speech at",
+                        value = "${s.maxTurnSeconds} s",
+                        current = s.maxTurnSeconds.toFloat(),
+                        range = 5f..30f,
+                    ) { v -> onChange { it.copy(maxTurnSeconds = v.roundToInt()) } }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    ToggleRow("Speak translations aloud", null, s.speakTranslations) { on ->
+                        onChange { it.copy(speakTranslations = on) }
                     }
-                }
-            }
-
-            SectionCard(
-                "Online mode",
-                Icons.Default.Cloud,
-                subtitle = "Better translation through your own relay to Gemini Live Translate. " +
-                    "Off by default; switch it on per conversation with the cloud button.",
-            ) {
-                OutlinedTextField(
-                    value = s.relayUrl,
-                    onValueChange = { v -> onChange { it.copy(relayUrl = v) } },
-                    label = { Text("Relay address") },
-                    placeholder = { Text("wss://vitranslate-relay.onrender.com") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = s.relayToken,
-                    onValueChange = { v -> onChange { it.copy(relayToken = v) } },
-                    label = { Text("Relay token") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                relayCheck()
-                ToggleRow(
-                    "Mixed Hindi and English",
-                    "Hindi turns go to Sarvam, which keeps English words as spoken. Needs a Sarvam key on the relay.",
-                    s.codeMixHindi,
-                ) { on -> onChange { it.copy(codeMixHindi = on) } }
-            }
-
-            SectionCard(
-                "Voices",
-                Icons.AutoMirrored.Filled.VolumeUp,
-                subtitle = "Hindi and Mandarin use the phone's own voices.",
-            ) {
-                ToggleRow(
-                    "Natural English voice",
-                    if (device.tier.canRunKokoro) {
-                        "Kokoro, on the phone. ${ModelCatalog.kokoroEnglish.approxDownloadMb} MB download; " +
-                            "English may start a moment later."
-                    } else {
-                        "Kokoro is too slow for this phone, so the phone's own voice is used."
-                    },
-                    s.naturalEnglishVoice && device.tier.canRunKokoro,
-                    enabled = device.tier.canRunKokoro,
-                ) { on -> onChange { it.copy(naturalEnglishVoice = on) } }
-                if (s.naturalEnglishVoice && device.tier.canRunKokoro) kokoroPack()
-            }
-
-            SectionCard(
-                "Speech recognition",
-                Icons.Default.RecordVoiceOver,
-                subtitle = "Defaults suit this phone (${device.summary}). " +
-                    "Compare models on your own voice; missing ones download when you leave.",
-            ) {
-                listOf(s.pair.near, s.pair.far).distinct().forEachIndexed { i, lang ->
-                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Text(lang.englishName, style = MaterialTheme.typography.titleSmall)
-                    val chosen = ModelCatalog.recogniserFor(lang, s.asrModel, device.tier)
-                    ModelCatalog.recognisersFor(lang).forEach { spec ->
-                        ModelRow(spec, spec.id == chosen.id, isInstalled(spec)) {
-                            onChange { it.copy(asrModel = it.asrModel + (lang to spec.id)) }
+                    ToggleRow(
+                        "Hands-free",
+                        "Listen all the time and tell who is speaking from their language. " +
+                            "Uses a Whisper model for language detection (100 MB if you don't have one).",
+                        s.handsFree,
+                    ) { on -> onChange { it.copy(handsFree = on) } }
+                    ToggleRow("Show latency", "Under your own lines, to check speed on this phone", s.showLatency) { on ->
+                        onChange { it.copy(showLatency = on) }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text("Caption size", style = MaterialTheme.typography.bodyLarge)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        CAPTION_SIZES.forEachIndexed { i, (label, scale) ->
+                            SegmentedButton(
+                                selected = s.captionScale == scale,
+                                onClick = { onChange { it.copy(captionScale = scale) } },
+                                shape = SegmentedButtonDefaults.itemShape(i, CAPTION_SIZES.size),
+                                label = { Text(label, maxLines = 1) },
+                            )
                         }
                     }
                 }
+                }
+                SettingsTab.SPEECH -> {
+                SectionCard(
+                    "Speech recognition",
+                    Icons.Default.RecordVoiceOver,
+                    subtitle = "Defaults suit this phone (${device.summary}). " +
+                        "Compare models on your own voice; missing ones download when you leave.",
+                ) {
+                    listOf(s.pair.near, s.pair.far).distinct().forEachIndexed { i, lang ->
+                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text(lang.englishName, style = MaterialTheme.typography.titleSmall)
+                        val chosen = ModelCatalog.recogniserFor(lang, s.asrModel, device.tier)
+                        ModelCatalog.recognisersFor(lang).forEach { spec ->
+                            ModelRow(spec, spec.id == chosen.id, isInstalled(spec)) {
+                                onChange { it.copy(asrModel = it.asrModel + (lang to spec.id)) }
+                            }
+                        }
+                    }
+                }
+                SectionCard(
+                    "Voices",
+                    Icons.AutoMirrored.Filled.VolumeUp,
+                    subtitle = "Hindi and Mandarin use the phone's own voices.",
+                ) {
+                    ToggleRow(
+                        "Natural English voice",
+                        if (device.tier.canRunKokoro) {
+                            "Kokoro, on the phone. ${ModelCatalog.kokoroEnglish.approxDownloadMb} MB download; " +
+                                "English may start a moment later."
+                        } else {
+                            "Kokoro is too slow for this phone, so the phone's own voice is used."
+                        },
+                        s.naturalEnglishVoice && device.tier.canRunKokoro,
+                        enabled = device.tier.canRunKokoro,
+                    ) { on -> onChange { it.copy(naturalEnglishVoice = on) } }
+                    if (s.naturalEnglishVoice && device.tier.canRunKokoro) kokoroPack()
+                }
+                }
+                SettingsTab.ONLINE -> {
+                SectionCard(
+                    "Online mode",
+                    Icons.Default.Cloud,
+                    subtitle = "Better translation through your own relay to Gemini Live Translate. " +
+                        "Off by default; switch it on per conversation with the cloud button.",
+                ) {
+                    OutlinedTextField(
+                        value = s.relayUrl,
+                        onValueChange = { v -> onChange { it.copy(relayUrl = v) } },
+                        label = { Text("Relay address") },
+                        placeholder = { Text("wss://vitranslate-relay.onrender.com") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = s.relayToken,
+                        onValueChange = { v -> onChange { it.copy(relayToken = v) } },
+                        label = { Text("Relay token") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    relayCheck()
+                    ToggleRow(
+                        "Mixed Hindi and English",
+                        "Hindi turns go to Sarvam, which keeps English words as spoken. Needs a Sarvam key on the relay.",
+                        s.codeMixHindi,
+                    ) { on -> onChange { it.copy(codeMixHindi = on) } }
+                }
+                }
+                SettingsTab.ABOUT -> {
+                    SectionCard("Privacy", Icons.Default.Lock) {
+                        Text(
+                            "Offline, audio never leaves the phone and only the text transcript is kept, here. " +
+                                "Online mode is chosen per conversation, always shown by a banner, and goes only to your relay. " +
+                                "No analytics.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                SectionCard("App updates", Icons.Default.Info) { updates() }
+
+                Text(
+                    "ViTranslate ${BuildConfig.VERSION_NAME} · speech by sherpa-onnx · translation by Google ML Kit" +
+                        " · online by Gemini and Sarvam",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+                }
             }
-
-            SectionCard("App updates", Icons.Default.Info) { updates() }
-
-            Text(
-                "ViTranslate ${BuildConfig.VERSION_NAME} · speech by sherpa-onnx · translation by Google ML Kit" +
-                    " · online by Gemini and Sarvam",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
             Spacer(Modifier.height(24.dp))
         }
+      }
     }
 }
+
+/** Settings are split into a few short pages instead of one long scroll. */
+enum class SettingsTab(val label: String) { CONVERSATION("Chat"), SPEECH("Speech"), ONLINE("Online"), ABOUT("About") }
 
 @Composable
 private fun LabeledSlider(

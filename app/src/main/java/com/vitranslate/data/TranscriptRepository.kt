@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 
 class TranscriptRepository(private val dao: TranscriptDao) {
     fun conversations() = dao.conversations()
+    fun search(query: String) = dao.search(query)
     fun utterances(conversationId: Long) = dao.utterances(conversationId)
     suspend fun conversation(id: Long) = dao.conversation(id)
     suspend fun delete(id: Long) = dao.deleteConversation(id)
