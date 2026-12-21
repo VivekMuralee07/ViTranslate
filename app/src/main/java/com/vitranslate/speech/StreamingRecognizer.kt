@@ -32,7 +32,7 @@ class StreamingRecognizer private constructor(
         while (recognizer.isReady(s)) recognizer.decode(s)
     }
 
-    override fun partial(): String = stream?.let { recognizer.getResult(it).text } ?: ""
+    override fun partial(): String = stream?.let { clean(recognizer.getResult(it).text) } ?: ""
 
     override fun finish(): String {
         val s = stream ?: return ""
@@ -40,7 +40,7 @@ class StreamingRecognizer private constructor(
         s.acceptWaveform(FloatArray(MicRecorder.SAMPLE_RATE * 4 / 10), MicRecorder.SAMPLE_RATE)
         s.inputFinished()
         while (recognizer.isReady(s)) recognizer.decode(s)
-        val text = recognizer.getResult(s).text
+        val text = clean(recognizer.getResult(s).text)
         s.release()
         stream = null
         return text
@@ -53,6 +53,10 @@ class StreamingRecognizer private constructor(
     }
 
     companion object {
+        /** Vosk writes "[unk]" for words outside its vocabulary; they carry nothing to translate. */
+        internal fun clean(text: String): String =
+            if ("unk]" in text) text.replace(Regex("""\[?unk]\[?"""), " ").replace(Regex("""\s+"""), " ").trim() else text
+
         // Turn ends are decided by Silero VAD, not the recogniser's own endpointing.
         private fun config(model: OnlineModelConfig, feat: FeatureConfig = FeatureConfig()) = OnlineRecognizerConfig(
             featConfig = feat,

@@ -19,8 +19,9 @@ class DeviceTierTest {
     }
 
     @Test fun picksModelsByTier() {
-        assertEquals(ModelCatalog.whisperTiny, ModelCatalog.defaultRecogniser(Language.HINDI, DeviceTier.LOW))
-        assertEquals(ModelCatalog.whisperBase, ModelCatalog.defaultRecogniser(Language.HINDI, DeviceTier.HIGH))
+        assertEquals(ModelCatalog.whisperTiny, ModelCatalog.defaultRecogniser(Language.SPANISH, DeviceTier.LOW))
+        assertEquals(ModelCatalog.whisperBase, ModelCatalog.defaultRecogniser(Language.SPANISH, DeviceTier.HIGH))
+        assertEquals(ModelCatalog.voskHi, ModelCatalog.defaultRecogniser(Language.HINDI, DeviceTier.LOW))
         assertEquals(ModelCatalog.senseVoice, ModelCatalog.defaultRecogniser(Language.MANDARIN_TAIWAN, DeviceTier.LOW))
         // The owner's own choice wins over the tier default.
         val chosen = mapOf(Language.HINDI to ModelCatalog.whisperSmall.id)

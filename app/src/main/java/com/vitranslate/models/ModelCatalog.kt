@@ -204,8 +204,28 @@ object ModelCatalog {
         dirs = kaldiDirs,
     )
 
+    /**
+     * Vosk small Hindi (Apache 2.0), streaming, writing Devanagari. sherpa-onnx does not publish
+     * an ONNX build of it, so this repository's models/ folder carries one, converted with
+     * sherpa-onnx's own exporter. On 60 FLEURS Hindi sentences its word error rate was 17%,
+     * against 62% for Whisper Small and 135% for Whisper Base, and it ran 17 times faster
+     * than Small.
+     */
+    val voskHi = ModelSpec(
+        id = "vosk-hi-small-0.22",
+        displayName = "Hindi, streaming Vosk small (int8)",
+        approxDownloadMb = 33,
+        kind = ModelKind.Kaldi,
+        files = emptyList(),
+        fileBaseUrl = null,
+        archiveUrl = "https://raw.githubusercontent.com/VivekMuralee07/ViTranslate/main/models/vosk-model-small-hi-0.22-onnx-int8.zip",
+        languages = setOf(Language.HINDI),
+        licence = "Apache-2.0",
+        dirs = kaldiDirs,
+    )
+
     val all = listOf(
-        sileroVad, zipformerEn, voskEnIn, senseVoice, whisperTiny, whisperBase, whisperSmall, kokoroEnglish, punctuationEn,
+        sileroVad, zipformerEn, voskEnIn, voskHi, senseVoice, whisperTiny, whisperBase, whisperSmall, kokoroEnglish, punctuationEn,
     )
 
     fun byId(id: String): ModelSpec? = all.firstOrNull { it.id == id }
@@ -215,7 +235,8 @@ object ModelCatalog {
 
     /**
      * The recogniser to use when the owner has not picked one. Whisper Base takes about a
-     * second per 7 s clip on a fast CPU, so entry-level phones get Tiny for Hindi. SenseVoice
+     * second per 7 s clip on a fast CPU, so entry-level phones get Tiny for Spanish, French, German
+     * and Italian. Hindi uses Vosk small, which is light enough for every tier. SenseVoice
      * is quick everywhere (real-time factor 0.06 on a Galaxy S10) and covers Japanese and Korean.
      * Whisper Base is weak on Arabic and Thai, so high tier phones start with Small for those.
      */
@@ -228,7 +249,8 @@ object ModelCatalog {
             DeviceTier.MID -> whisperBase
             DeviceTier.HIGH -> whisperSmall
         }
-        Language.HINDI, Language.SPANISH, Language.FRENCH, Language.GERMAN, Language.ITALIAN ->
+        Language.HINDI -> voskHi
+        Language.SPANISH, Language.FRENCH, Language.GERMAN, Language.ITALIAN ->
             if (tier == DeviceTier.LOW) whisperTiny else whisperBase
     }
 
