@@ -97,7 +97,7 @@ class ScreensTest {
             pair = enHi,
             state = EngineState(phase = Phase.LISTENING, activeSide = Side.FAR, lines = lines, level = 0.6f),
             showLatency = true, updateWaiting = false,
-            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
         )
     }
 
@@ -109,7 +109,7 @@ class ScreensTest {
                 partial = "Thank you, is there a", level = 0.7f,
             ),
             showLatency = true, updateWaiting = true,
-            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
         )
     }
 
@@ -118,8 +118,20 @@ class ScreensTest {
             pair = enHi,
             state = EngineState(phase = Phase.READY, lines = lines),
             showLatency = false, updateWaiting = false,
-            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
             menuOpenFor = Side.NEAR,
+        )
+    }
+
+    @Test fun conversationHandsFree() = shot("conversation-hands-free") {
+        ConversationContent(
+            pair = enHi,
+            state = EngineState(
+                phase = Phase.LISTENING, lines = lines, level = 0.5f,
+                handsFree = true, handsFreeAvailable = true, hearing = true,
+            ),
+            showLatency = false, updateWaiting = false, captionScale = 1.2f,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
         )
     }
 
@@ -128,7 +140,7 @@ class ScreensTest {
             pair = LanguagePair(Language.ENGLISH, Language.MANDARIN_TAIWAN),
             state = EngineState(phase = Phase.READY),
             showLatency = false, updateWaiting = false,
-            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
         )
     }
 
@@ -143,7 +155,7 @@ class ScreensTest {
                 ),
             ),
             showLatency = false, updateWaiting = false,
-            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
         )
     }
 
@@ -204,7 +216,7 @@ class ScreensTest {
                 ),
             ),
             showLatency = true, updateWaiting = true,
-            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {}, onSwap = {},
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
         )
     }
 

@@ -55,9 +55,9 @@ data class SetupState(
 class SetupViewModel(private val app: Application, private val c: AppContainer) : ViewModel() {
     private val settings = c.settings.current
     private val languages = listOf(settings.pair.near, settings.pair.far).distinct()
+    private val recognisers = languages.map { ModelCatalog.recogniserFor(it, settings.asrModel, c.device.tier) }
     private val specs: List<ModelSpec> =
-        (listOf(ModelCatalog.sileroVad) + languages.map { ModelCatalog.recogniserFor(it, settings.asrModel, c.device.tier) })
-            .distinctBy { it.id }
+        ModelCatalog.packsFor(settings.pair, settings.asrModel, c.device.tier, settings.handsFree)
     /** English is built into ML Kit. */
     private val mlKitLanguages = languages.filter { it != Language.ENGLISH }
 
@@ -83,8 +83,10 @@ class SetupViewModel(private val app: Application, private val c: AppContainer) 
 
     private fun packItem(spec: ModelSpec, status: PackStatus): PackItem {
         val kind = if (spec.kind is ModelKind.SileroVad) PackKind.VOICE_DETECTION else PackKind.SPEECH
-        val title = when (kind) {
-            PackKind.VOICE_DETECTION -> "Voice detection"
+        val title = when {
+            kind == PackKind.VOICE_DETECTION -> "Voice detection"
+            spec.kind is ModelKind.Punctuation -> "Punctuation · English"
+            spec !in recognisers -> "Language detection · hands-free"
             else -> "Speech recognition · " + spec.languages.filter { it in languages }.joinToString(", ") { it.englishName }
         }
         return PackItem(spec.id, title, spec.displayName, spec.approxDownloadMb, kind, status)

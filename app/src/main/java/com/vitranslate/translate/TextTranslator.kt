@@ -27,7 +27,10 @@ class TextTranslator {
 
     suspend fun translate(text: String, from: Language, to: Language): String {
         if (from == to || text.isBlank()) return text
-        return translator(from, to).translate(text).await()
+        val client = translator(from, to)
+        val sentences = Sentences.split(text, from)
+        if (sentences.size == 1) return client.translate(text).await()
+        return Sentences.join(sentences.map { client.translate(it).await().trim() }, to)
     }
 
     /** English is built into ML Kit; every other language needs its model on the phone. */
