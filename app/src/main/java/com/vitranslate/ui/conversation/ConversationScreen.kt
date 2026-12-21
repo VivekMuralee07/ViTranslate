@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -195,6 +196,7 @@ fun ConversationContent(
                 modifier = Modifier.weight(1f).rotate(180f),
             )
             ControlBar(state, updateWaiting, onHistory, onSettings, onToggleOnline, onToggleHandsFree, onPhrases)
+            state.message?.let { MessageLine(it) }
             Half(
                 viewer = Side.NEAR,
                 pair = pair,
@@ -235,7 +237,7 @@ private fun ControlBar(
     ) {
         IconButton(onClick = onHistory, colors = buttonColors) { Icon(Icons.Default.History, "Conversations") }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            StatusChip(state.phase, state.message ?: statusText(state))
+            StatusChip(state.phase, statusText(state))
         }
         IconButton(onClick = onPhrases, colors = buttonColors) { Icon(Icons.Default.Keyboard, "Type or use a phrase") }
         IconButton(
@@ -276,18 +278,33 @@ private fun ControlBar(
     }
 }
 
+/** Notes such as "No speech heard" or a fallback reason, full width so they can be read. */
+@Composable
+private fun MessageLine(message: String) {
+    Text(
+        message,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 2.dp),
+    )
+}
+
 /** Nothing is in progress: either ready, or hands-free waiting for someone to speak. */
 private val EngineState.isIdle: Boolean
     get() = phase == Phase.READY || phase == Phase.FAILED ||
         (handsFree && phase == Phase.LISTENING && activeSide == null && !hearing)
 
+/** Kept to one short word or two: the cloud and ear buttons already show online and hands-free. */
 private fun statusText(state: EngineState) = when (state.phase) {
-    Phase.LOADING -> "Loading models"
-    Phase.READY -> if (state.online) "Online · ready" else "Offline · ready"
+    Phase.LOADING -> "Loading"
+    Phase.READY -> "Ready"
     Phase.LISTENING -> when {
         state.activeSide != null -> "Listening"
-        state.hearing -> "Hearing someone…"
-        else -> (if (state.online) "Online" else "Offline") + " · hands-free"
+        state.hearing -> "Hearing…"
+        else -> "Hands-free"
     }
     Phase.RECOGNISING -> "Recognising"
     Phase.TRANSLATING -> "Translating"

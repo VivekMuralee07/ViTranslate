@@ -194,7 +194,7 @@ fun StatusChip(phase: Phase, text: String, modifier: Modifier = Modifier) {
             text,
             style = MaterialTheme.typography.labelMedium,
             color = scheme.onSurface,
-            maxLines = 2,
+            maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
