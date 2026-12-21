@@ -57,12 +57,16 @@ class HandsFreeTest {
         val enHi = LanguagePair(Language.ENGLISH, Language.HINDI)
         val packs = ModelCatalog.packsFor(enHi, emptyMap(), com.vitranslate.core.DeviceTier.MID, handsFree = true)
         assertTrue(ModelCatalog.punctuationEn in packs)
-        // Hindi already uses Whisper Base, so it also detects languages: no extra download.
-        assertFalse(ModelCatalog.whisperTiny in packs)
+        // Hindi and English both use Vosk, so hands-free needs Whisper Tiny to tell them apart.
+        assertTrue(ModelCatalog.whisperTiny in packs)
+        // A Hindi Whisper model the owner picked does that job itself: no extra download.
+        val whisperHindi = mapOf(Language.HINDI to ModelCatalog.whisperBase.id)
+        assertFalse(ModelCatalog.whisperTiny in ModelCatalog.packsFor(enHi, whisperHindi, com.vitranslate.core.DeviceTier.MID, true))
         val enZh = LanguagePair(Language.ENGLISH, Language.MANDARIN_TAIWAN)
         assertTrue(ModelCatalog.whisperTiny in ModelCatalog.packsFor(enZh, emptyMap(), com.vitranslate.core.DeviceTier.MID, true))
         assertFalse(ModelCatalog.whisperTiny in ModelCatalog.packsFor(enZh, emptyMap(), com.vitranslate.core.DeviceTier.MID, false))
         assertNull(ModelCatalog.punctuationFor(Language.HINDI, ModelCatalog.whisperBase))
         assertNotNull(ModelCatalog.punctuationFor(Language.ENGLISH, ModelCatalog.zipformerEn))
+        assertNotNull(ModelCatalog.punctuationFor(Language.ENGLISH, ModelCatalog.voskEnIn))
     }
 }

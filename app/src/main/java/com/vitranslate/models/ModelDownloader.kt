@@ -7,6 +7,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.zip.ZipInputStream
 
 /**
  * Fetches a [ModelSpec] into a directory. Plain JVM code so it can be unit-tested;
@@ -41,9 +42,12 @@ class ModelDownloader(
         }
     }
 
+    /** One file inside an archive: its path and a way to copy its bytes. */
+    private class Entry(val name: String, val isDirectory: Boolean)
+
     /**
-     * Streams a .tar.bz2 and keeps only the files the spec names, wherever they sit in the
-     * archive, plus the whole of any directory in [ModelSpec.dirs], keeping its layout.
+     * Streams a .tar.bz2 or .zip and keeps only the files the spec names, wherever they sit in
+     * the archive, plus the whole of any directory in [ModelSpec.dirs], keeping its layout.
      */
     fun extractFromArchive(spec: ModelSpec, url: String, dir: File, onProgress: (Float) -> Unit) {
         val wanted = spec.files.toMutableSet()
@@ -51,10 +55,22 @@ class ModelDownloader(
         val root = dir.canonicalFile
         open(url).use { dl ->
             val counting = CountingInputStream(dl.stream)
-            TarArchiveInputStream(BZip2CompressorInputStream(counting.buffered())).use { tar ->
+            val entries: Sequence<Pair<Entry, InputStream>>
+            val archive: java.io.Closeable
+            if (url.substringBefore('?').endsWith(".zip")) {
+                val zip = ZipInputStream(counting.buffered())
+                archive = zip
+                entries = generateSequence { zip.nextEntry }.map { Entry(it.name, it.isDirectory) to zip }
+            } else {
+                val tar = TarArchiveInputStream(BZip2CompressorInputStream(counting.buffered()))
+                archive = tar
+                entries = generateSequence { tar.nextEntry }.map { Entry(it.name, it.isDirectory) to tar }
+            }
+            archive.use {
+                val iterator = entries.iterator()
                 // Directories can be spread through the archive, so read to the end when there are any.
-                while (wanted.isNotEmpty() || spec.dirs.isNotEmpty()) {
-                    val entry = tar.nextEntry ?: break
+                while ((wanted.isNotEmpty() || spec.dirs.isNotEmpty()) && iterator.hasNext()) {
+                    val (entry, input) = iterator.next()
                     if (entry.isDirectory) continue
                     val name = entry.name.substringAfterLast('/')
                     val relative = when {
@@ -66,7 +82,7 @@ class ModelDownloader(
                     if (!target.path.startsWith(root.path + File.separator)) throw IOException("Bad path ${entry.name}")
                     target.parentFile?.mkdirs()
                     val part = File(target.parentFile, "${target.name}.part")
-                    part.outputStream().use { tar.copyTo(it) }
+                    part.outputStream().use { input.copyTo(it) }
                     if (!part.renameTo(target)) throw IOException("Could not move $part")
                     wanted -= name
                     onProgress(if (dl.lengthBytes > 0) counting.count.toFloat() / dl.lengthBytes else -1f)

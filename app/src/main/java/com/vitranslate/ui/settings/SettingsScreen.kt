@@ -176,7 +176,7 @@ fun SettingsContent(
                     listOf(s.pair.near, s.pair.far).distinct().forEachIndexed { i, lang ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(lang.englishName, style = MaterialTheme.typography.titleSmall)
-                        val chosen = ModelCatalog.recogniserFor(lang, s.asrModel, device.tier)
+                        val chosen = ModelCatalog.recogniserFor(lang, s.pair, s.asrModel, device.tier)
                         ModelCatalog.recognisersFor(lang).forEach { spec ->
                             ModelRow(spec, spec.id == chosen.id, isInstalled(spec)) {
                                 onChange { it.copy(asrModel = it.asrModel + (lang to spec.id)) }

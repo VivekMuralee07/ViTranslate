@@ -17,7 +17,7 @@ class ConversationViewModel(private val c: AppContainer) : ViewModel() {
     val showLatency = settings.showLatency
     val captionScale = settings.captionScale
     private val recogniserSpecs = listOf(pair.near, pair.far).associateWith {
-        ModelCatalog.recogniserFor(it, settings.asrModel, c.device.tier)
+        ModelCatalog.recogniserFor(it, pair, settings.asrModel, c.device.tier)
     }
     /** Hands-free needs a Whisper model for language detection; null until it is on the phone. */
     private val languageIdSpec = ModelCatalog.languageIdFor(recogniserSpecs.values)
