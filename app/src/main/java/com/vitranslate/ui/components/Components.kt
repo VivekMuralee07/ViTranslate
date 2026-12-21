@@ -71,6 +71,8 @@ fun MicButton(
     contentDescription: String,
     onClick: () -> Unit,
     size: Dp = 84.dp,
+    /** Show a stop icon while listening; off when a tap starts a turn rather than ending one. */
+    showStop: Boolean = listening,
 ) {
     val breathe = loopingFloat(
         from = 1f,
@@ -127,7 +129,7 @@ fun MicButton(
                         modifier = Modifier.size(size * 0.42f),
                     )
                     else -> Icon(
-                        if (listening) Icons.Filled.Stop else Icons.Filled.Mic,
+                        if (listening && showStop) Icons.Filled.Stop else Icons.Filled.Mic,
                         contentDescription = null,
                         modifier = Modifier.size(size * 0.42f),
                     )

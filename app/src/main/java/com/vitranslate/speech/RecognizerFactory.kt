@@ -16,8 +16,21 @@ class RecognizerFactory(private val store: ModelStore, private val tier: DeviceT
             is ModelKind.StreamingTransducer -> StreamingTransducerRecognizer(language, kind, resolve, threads)
             is ModelKind.Whisper -> ClipRecognizer.whisper(language, kind, resolve, threads)
             is ModelKind.SenseVoice -> ClipRecognizer.senseVoice(language, kind, resolve, threads)
-            is ModelKind.SileroVad, is ModelKind.Kokoro -> error("${spec.id} is not a recogniser")
+            is ModelKind.SileroVad, is ModelKind.Kokoro, is ModelKind.Punctuation -> error("${spec.id} is not a recogniser")
         }
+    }
+
+    fun createPunctuator(spec: ModelSpec): Punctuator {
+        val kind = spec.kind as ModelKind.Punctuation
+        check(store.isInstalled(spec)) { "${spec.displayName} is not downloaded" }
+        return Punctuator(store.path(spec, kind.model), store.path(spec, kind.vocab))
+    }
+
+    /** Spoken-language detection with a Whisper model, for hands-free mode. */
+    fun createLanguageIdentifier(spec: ModelSpec): LanguageIdentifier {
+        val kind = spec.kind as ModelKind.Whisper
+        check(store.isInstalled(spec)) { "${spec.displayName} is not downloaded" }
+        return LanguageIdentifier(store.path(spec, kind.encoder), store.path(spec, kind.decoder), tier.recogniserThreads)
     }
 
     fun createVoiceDetector(spec: ModelSpec): VoiceDetector {

@@ -29,10 +29,10 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | ![](docs/screenshots/conversation-light.png) | ![](docs/screenshots/setup-light.png) | ![](docs/screenshots/history-light.png) | ![](docs/screenshots/settings-light.png) |
 | ![](docs/screenshots/conversation-dark.png) | ![](docs/screenshots/setup-dark.png) | ![](docs/screenshots/history-dark.png) | ![](docs/screenshots/settings-dark.png) |
 
-| Online mode | Phrase cards | Phrase shown to them | Language menu |
-|---|---|---|---|
-| ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) | ![](docs/screenshots/conversation-language-menu-light.png) |
-| ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) | ![](docs/screenshots/conversation-language-menu-dark.png) |
+| Online mode | Hands-free | Phrase cards | Phrase shown to them | Language menu |
+|---|---|---|---|---|
+| ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/conversation-hands-free-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) | ![](docs/screenshots/conversation-language-menu-light.png) |
+| ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/conversation-hands-free-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) | ![](docs/screenshots/conversation-language-menu-dark.png) |
 
 Tap the language name at the top of either half to pick that person's language from a drop-down list; picking the other person's language swaps the sides. The setup screen has the same picker. The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
 
@@ -59,6 +59,17 @@ tap talk ─▶ mic 16 kHz mono (noise suppression) ─▶ Silero VAD ─┐
   * Whisper tiny, base and small are also offered for any language.
 * **Hearing itself**: the mic is closed while the phone speaks. Tapping a talk button while it speaks cuts the voice off and starts listening.
 * **Latency**: each of your own lines shows *text / translated / voice* times, measured from the moment you stopped speaking. These are the numbers to check against the plan's targets: captions within 0.5 s, voice within 1.5 s, 2.5 s at worst. They are also logged under the `ConversationEngine` tag.
+
+## Hands-free mode
+
+Tap the ear button in the control bar and neither person needs to tap anything. The phone listens all the time, cuts speech at each pause, and Whisper's language detection decides who spoke: English goes to the English speaker's side, Hindi to the Hindi speaker's. If it hears a language that is neither, it assumes people take turns. The talk buttons still work and override it for one turn. The mic stays closed while the phone speaks, so it never translates itself.
+
+Detection reuses a Whisper model the conversation already has (Hindi and the European languages use one); otherwise it downloads Whisper Tiny (100 MB). On the test clips here, Tiny picked the right language for all 10 languages from 4 s of speech, but only 25 of 30 times from 1 to 2 s, so very short replies ("yes", "ok") can land on the wrong side. Two people speaking the same language can't be told apart.
+
+## Offline translation quality
+
+* The English recogniser writes lower-case words with no punctuation, which ML Kit translates badly. An 8 MB punctuation model now restores sentences and capitals first: "where is the railway station i need to buy a ticket to delhi" becomes "Where is the railway station? I need to buy a ticket to Delhi."
+* Text is sent to ML Kit one sentence at a time, since its small on-device models drop or merge parts of long input.
 
 ## Online mode
 
@@ -126,6 +137,7 @@ Model files are fetched one by one from the sherpa-onnx Hugging Face repositorie
 * **Expect Hindi latency to be the weak point.** Whisper base took 0.9 s to decode a 7 s clip on a desktop CPU, so a phone will likely miss the 1.5 s voice target for long Hindi sentences. Whisper tiny is faster but less accurate. This is exactly the plan's Phase 0 question: measure on your own voice, then try IndicConformer. A new recogniser is one entry in `ModelCatalog` plus a `Recognizer` implementation.
 * **Phase 3 is untested against the live services.** The relay passes its tests with a mock provider, and the Gemini messages were checked against the official SDK's wire format, but no call has gone to Gemini Live Translate or Sarvam with a real key, and the app has not talked to a deployed relay. The Kokoro English voice was checked on a desktop (Whisper transcribed its output correctly) but not on a phone, where it may be slower than real time on mid tier devices.
 * **The eight newer languages** (Japanese, Korean, Spanish, French, German, Italian, Arabic, Thai) were checked only partly: SenseVoice transcribed its Japanese and Korean test clips correctly here, but Whisper has not been tried on real speech in the other six, and their interface text and starter phrases were written without a native speaker's review. Arabic is shown right to left. Each person may need to install their language's voice in Android's text-to-speech settings.
+* **Hands-free mode and the punctuation model have not run on a phone.** Language detection and punctuation were checked with the same models in sherpa-onnx's desktop build; the app's hands-free loop was checked only by unit tests.
 * Speech that runs past the maximum length (15 s by default) is cut and translated as one line. Clause-by-clause translation of long speech is still to do.
 
 ## Next phases (from the plan)

@@ -9,6 +9,8 @@ import com.vitranslate.core.LanguagePair
 import com.vitranslate.core.Side
 import com.vitranslate.data.TranscriptRepository
 import com.vitranslate.models.ModelSpec
+import com.vitranslate.speech.LanguageIdentifier
+import com.vitranslate.speech.Punctuator
 import com.vitranslate.speech.Recognizer
 import com.vitranslate.speech.RecognizerFactory
 import com.vitranslate.speech.TextCleanup
@@ -35,6 +37,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -78,6 +82,12 @@ data class EngineState(
     val onlineAvailable: Boolean = false,
     /** Online mode is on for this conversation. */
     val online: Boolean = false,
+    /** The language-detection pack is on the phone, so hands-free mode can be switched on. */
+    val handsFreeAvailable: Boolean = false,
+    /** Hands-free: the phone listens all the time and works out who is speaking. */
+    val handsFree: Boolean = false,
+    /** Hands-free and someone is speaking right now. */
+    val hearing: Boolean = false,
 )
 
 data class EngineConfig(
@@ -90,6 +100,12 @@ data class EngineConfig(
     val relayUrl: String = "",
     val relayToken: String = "",
     val codeMixHindi: Boolean = false,
+    /** Punctuation for languages whose recogniser writes none (English Zipformer). */
+    val punctuation: Map<Language, ModelSpec> = emptyMap(),
+    /** Whisper model for hands-free language detection; null when it isn't on the phone. */
+    val languageId: ModelSpec? = null,
+    /** Start the conversation hands-free. */
+    val handsFree: Boolean = false,
 )
 
 /**
@@ -111,7 +127,10 @@ class ConversationEngine(
     private val relay: RelayClient? = null,
 ) {
     private val _state = MutableStateFlow(
-        EngineState(onlineAvailable = relay != null && config.relayUrl.isNotBlank() && config.relayToken.isNotBlank()),
+        EngineState(
+            onlineAvailable = relay != null && config.relayUrl.isNotBlank() && config.relayToken.isNotBlank(),
+            handsFreeAvailable = config.languageId != null,
+        ),
     )
     val state: StateFlow<EngineState> = _state.asStateFlow()
 
@@ -122,6 +141,10 @@ class ConversationEngine(
     private val stopRequested = AtomicBoolean(false)
     private var nextLineId = 1L
     private val slowRecognition = SlowRecognitionAdvisor()
+    private val punctuators = mutableMapOf<Language, Punctuator>()
+    private var languageId: LanguageIdentifier? = null
+    private var handsFreeJob: Job? = null
+    private var lastSide: Side? = null
 
     fun load() {
         scope.launch(Dispatchers.Default) {
@@ -132,7 +155,14 @@ class ConversationEngine(
                     _state.update { it.copy(message = "Loading ${lang.englishName} speech model…") }
                     recognisers[lang] = factory.create(spec, lang)
                 }
+                // Optional extras: the conversation works without them if they fail to load.
+                config.punctuation.forEach { (lang, spec) ->
+                    runCatching { factory.createPunctuator(spec) }
+                        .onSuccess { punctuators[lang] = it }
+                        .onFailure { Log.w(TAG, "Punctuation unavailable", it) }
+                }
                 _state.update { it.copy(phase = Phase.READY, message = null) }
+                if (config.handsFree) launch(Dispatchers.Main) { setHandsFree(true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -146,7 +176,19 @@ class ConversationEngine(
     fun onTalkPressed(side: Side) {
         val s = _state.value
         when (s.phase) {
-            Phase.LISTENING -> if (s.activeSide == side) stopRequested.set(true)
+            Phase.LISTENING -> when {
+                s.activeSide == side -> stopRequested.set(true)
+                // Hands-free is waiting for anyone: a talk button still works, and listening resumes after.
+                s.activeSide == null && s.handsFree -> {
+                    val listening = handsFreeJob
+                    handsFreeJob = null
+                    scope.launch {
+                        listening?.cancelAndJoin()
+                        startTurn(side)
+                        resumeHandsFreeAfter(turnJob)
+                    }
+                }
+            }
             Phase.SPEAKING -> {
                 // Someone started talking: cut the phone's voice off and listen.
                 speakJob?.cancel()
@@ -159,12 +201,123 @@ class ConversationEngine(
         }
     }
 
+    /** Hands-free mode: listen continuously and pick the speaker from the language they speak. */
+    fun setHandsFree(on: Boolean) {
+        val s = _state.value
+        if (on && (config.languageId == null || s.handsFree)) return
+        if (!on && !s.handsFree) return
+        _state.update { it.copy(handsFree = on, hearing = false) }
+        handsFreeJob?.cancel()
+        handsFreeJob = null
+        if (on) {
+            startHandsFree()
+        } else if (s.phase == Phase.LISTENING && s.activeSide == null) {
+            finishTurn()
+        }
+    }
+
+    private fun resumeHandsFreeAfter(job: Job?) {
+        job?.invokeOnCompletion {
+            scope.launch { if (_state.value.handsFree && handsFreeJob == null) startHandsFree() }
+        }
+    }
+
+    private fun startHandsFree() {
+        val spec = config.languageId ?: return
+        handsFreeJob = scope.launch(Dispatchers.Default) {
+            try {
+                val lid = languageId ?: run {
+                    _state.update { it.copy(message = "Loading language detection…") }
+                    factory.createLanguageIdentifier(spec).also { languageId = it }
+                }
+                _state.update { if (it.message == "Loading language detection…") it.copy(message = null) else it }
+                while (isActive && _state.value.handsFree) {
+                    _state.first { it.phase == Phase.READY }
+                    listenForAnyone(lid)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SecurityException) {
+                _state.update { it.copy(handsFree = false) }
+                finishTurn(message = "Microphone permission is needed")
+            } catch (e: Throwable) {
+                Log.e(TAG, "Hands-free failed", e)
+                _state.update { it.copy(handsFree = false) }
+                finishTurn(message = "Hands-free stopped: ${e.message}")
+            }
+        }
+    }
+
+    /** One hands-free turn: wait for speech, cut it at the pause, detect the language, translate. */
+    private suspend fun listenForAnyone(lid: LanguageIdentifier) {
+        val detector = vad ?: return
+        detector.reset()
+        val segmenter = SpeechSegmenter(config.endSilenceMs, config.maxTurnSeconds * 1000)
+        _state.update { it.copy(phase = Phase.LISTENING, activeSide = null, partial = "", hearing = false) }
+        var segment: SpeechSegmenter.Segment? = null
+        var lastSpeechAt = SystemClock.elapsedRealtime()
+        mic.chunks().transformWhile { chunk ->
+            val speaking = detector.accept(chunk)
+            if (speaking) lastSpeechAt = SystemClock.elapsedRealtime()
+            segment = segmenter.accept(chunk, speaking, chunk.size * 1000 / MicRecorder.SAMPLE_RATE)
+            val level = AudioLevel.of(chunk)
+            _state.update {
+                if (it.phase == Phase.LISTENING && it.activeSide == null) it.copy(level = level, hearing = segmenter.hearing) else it
+            }
+            emit(Unit)
+            segment == null
+        }.collect()
+        val heard = segment ?: return
+        _state.update { it.copy(phase = Phase.RECOGNISING, level = 0f, hearing = false) }
+        val detected = lid.identify(heard.samples)
+        val side = SideChooser.choose(detected, config.pair, lastSide)
+        Log.i(TAG, "hands-free: heard $detected, ${heard.speechMs} ms of speech → $side")
+        try {
+            translateClip(side, heard.samples, lastSpeechAt, heard.cut)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e(TAG, "Hands-free turn failed", e)
+            finishTurn(message = e.message ?: "Something went wrong")
+        }
+    }
+
+    /** Translates recorded speech whose speaker is now known, online when that is on. */
+    private suspend fun translateClip(side: Side, samples: FloatArray, lastSpeechAt: Long, cut: Boolean) {
+        lastSide = side
+        val lang = config.pair.languageOf(side)
+        val target = config.pair.languageOf(config.pair.otherSide(side))
+        val recogniser = recognisers[lang] ?: return
+        _state.update { it.copy(activeSide = side, phase = Phase.RECOGNISING) }
+        var note: String? = null
+        if (_state.value.online) {
+            val online = OnlineTurn(openRelay(lang, target), lang)
+            val failure = coroutineScope {
+                val collector = launch { online.collect() }
+                val pcm = PcmPlayer.floatToPcm16(samples)
+                val step = MicRecorder.SAMPLE_RATE // half a second of 16-bit audio
+                var i = 0
+                while (i < pcm.size) {
+                    online.relay?.send(pcm.copyOfRange(i, minOf(pcm.size, i + step)))
+                    i += step
+                }
+                completeOnline(online, side, lang, target, lastSpeechAt, cut).also { collector.cancel() }
+            }
+            if (failure == null) return
+            note = "$failure. Translated offline."
+        }
+        recogniser.begin()
+        recogniser.accept(samples)
+        completeOffline(side, lang, target, recogniser, lastSpeechAt, cut, note)
+    }
+
     /** Online mode for this conversation: chosen by the owner, never switched on silently. */
     fun setOnline(on: Boolean) {
         _state.update { it.copy(online = on && it.onlineAvailable) }
     }
 
     private fun startTurn(side: Side) {
+        lastSide = side
         val lang = config.pair.languageOf(side)
         val target = config.pair.languageOf(config.pair.otherSide(side))
         val recogniser = recognisers[lang] ?: return
@@ -373,7 +526,9 @@ class ConversationEngine(
     ) {
         _state.update { it.copy(phase = Phase.RECOGNISING, level = 0f) }
         // Recognisers write Simplified Chinese; translate that, show Traditional where the reader needs it.
-        val recognised = TextCleanup.clean(recogniser.finish())
+        val recognised = TextCleanup.clean(recogniser.finish()).let { raw ->
+            punctuators[lang]?.let { p -> runCatching { p.punctuate(raw) }.getOrDefault(raw) } ?: raw
+        }
         val text = ChineseScript.forReader(recognised, lang)
         val recognisedAt = SystemClock.elapsedRealtime()
         if (text.isBlank()) {
@@ -422,8 +577,15 @@ class ConversationEngine(
 
     /** Plays a line aloud: the translation by default, or the original with [inTarget] false. */
     fun speakLine(line: Line, inTarget: Boolean = true, measureFrom: Long? = null, keepMessage: Boolean = false) {
-        val phase = _state.value.phase
-        if (phase == Phase.LISTENING || phase == Phase.RECOGNISING || phase == Phase.LOADING) return
+        val s = _state.value
+        val waitingForAnyone = s.handsFree && s.phase == Phase.LISTENING && s.activeSide == null
+        if (waitingForAnyone) {
+            // A replay while hands-free waits: stop listening (the phone must not hear itself), resume after.
+            handsFreeJob?.cancel()
+            handsFreeJob = null
+        } else if (s.phase == Phase.LISTENING || s.phase == Phase.RECOGNISING || s.phase == Phase.LOADING) {
+            return
+        }
         speakJob?.cancel()
         _state.update { it.copy(phase = Phase.SPEAKING, activeSide = null, message = if (keepMessage) it.message else null) }
         speakJob = scope.launch {
@@ -434,6 +596,7 @@ class ConversationEngine(
             })
             _state.update { if (it.phase == Phase.SPEAKING) it.copy(phase = Phase.READY) else it }
         }
+        if (waitingForAnyone) resumeHandsFreeAfter(speakJob)
     }
 
     private fun finishTurn(message: String? = null) {
@@ -441,13 +604,20 @@ class ConversationEngine(
     }
 
     fun close() {
+        handsFreeJob?.cancel()
         turnJob?.cancel()
         speakJob?.cancel()
         speaker.stop()
         // Release native models off the main thread once any running turn has stopped.
         val job = turnJob
+        val listening = handsFreeJob
         releaseScope.launch(Dispatchers.Default) {
             job?.join()
+            listening?.join()
+            punctuators.values.forEach { it.close() }
+            punctuators.clear()
+            languageId?.close()
+            languageId = null
             recognisers.values.forEach { it.close() }
             recognisers.clear()
             vad?.close()

@@ -1,6 +1,19 @@
 package com.vitranslate.ui.conversation
 
 import android.Manifest
+import android.content.ClipData
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.Hearing
+import androidx.compose.material.icons.filled.HearingDisabled
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.launch
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,7 +50,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Keyboard
@@ -85,14 +97,21 @@ import com.vitranslate.update.UpdateState
 fun ConversationScreen(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onSwap: () -> Unit,
     onPhrases: () -> Unit,
     onLanguage: (Side, Language) -> Unit,
+    /** The settings now need a pack that isn't on the phone; setup downloads it. */
+    onNeedPacks: () -> Unit,
 ) {
     val vm = containerViewModel { ConversationViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     val update by vm.updates.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val view = LocalView.current
+    // The phone lies on a table between two people; it must not go dark mid-conversation.
+    DisposableEffect(view) {
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = false }
+    }
 
     var micGranted by remember {
         mutableStateOf(
@@ -111,6 +130,7 @@ fun ConversationScreen(
         pair = vm.pair,
         state = state,
         showLatency = vm.showLatency,
+        captionScale = vm.captionScale,
         updateWaiting = update.needsAttention(),
         onTalk = { side ->
             if (micGranted) vm.onTalk(side) else {
@@ -121,8 +141,8 @@ fun ConversationScreen(
         onReplay = vm::replay,
         onHistory = onHistory,
         onSettings = onSettings,
-        onSwap = onSwap,
         onToggleOnline = vm::toggleOnline,
+        onToggleHandsFree = { if (!vm.toggleHandsFree()) onNeedPacks() },
         onPhrases = onPhrases,
         onLanguage = onLanguage,
     )
@@ -143,14 +163,22 @@ fun ConversationContent(
     onReplay: (Line, Side) -> Unit,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onSwap: () -> Unit,
     onToggleOnline: () -> Unit = {},
+    onToggleHandsFree: () -> Unit = {},
+    captionScale: Float = 1f,
     onPhrases: () -> Unit = {},
     onLanguage: (Side, Language) -> Unit = { _, _ -> },
     /** For screenshots: opens this side's language menu. */
     menuOpenFor: Side? = null,
 ) {
-    val idle = state.phase == Phase.READY || state.phase == Phase.FAILED
+    val idle = state.isIdle
+    val haptics = LocalHapticFeedback.current
+    // A small tick when a new line arrives, so a glance isn't needed.
+    var seenLines by remember { mutableStateOf(state.lines.size) }
+    LaunchedEffect(state.lines.size) {
+        if (state.lines.size > seenLines) haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        seenLines = state.lines.size
+    }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Half(
@@ -158,6 +186,7 @@ fun ConversationContent(
                 pair = pair,
                 state = state,
                 showLatency = false,
+                captionScale = captionScale,
                 onTalk = onTalk,
                 onReplay = { onReplay(it, Side.FAR) },
                 languageEnabled = idle,
@@ -165,12 +194,13 @@ fun ConversationContent(
                 menuInitiallyOpen = menuOpenFor == Side.FAR,
                 modifier = Modifier.weight(1f).rotate(180f),
             )
-            ControlBar(state, updateWaiting, onHistory, onSettings, onSwap, onToggleOnline, onPhrases)
+            ControlBar(state, updateWaiting, onHistory, onSettings, onToggleOnline, onToggleHandsFree, onPhrases)
             Half(
                 viewer = Side.NEAR,
                 pair = pair,
                 state = state,
                 showLatency = showLatency,
+                captionScale = captionScale,
                 onTalk = onTalk,
                 onReplay = { onReplay(it, Side.NEAR) },
                 languageEnabled = idle,
@@ -188,11 +218,11 @@ private fun ControlBar(
     updateWaiting: Boolean,
     onHistory: () -> Unit,
     onSettings: () -> Unit,
-    onSwap: () -> Unit,
     onToggleOnline: () -> Unit,
+    onToggleHandsFree: () -> Unit,
     onPhrases: () -> Unit,
 ) {
-    val idle = state.phase == Phase.READY || state.phase == Phase.FAILED
+    val idle = state.isIdle
     val buttonColors = IconButtonDefaults.filledTonalIconButtonColors(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
     )
@@ -204,11 +234,24 @@ private fun ControlBar(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         IconButton(onClick = onHistory, colors = buttonColors) { Icon(Icons.Default.History, "Conversations") }
-        IconButton(onClick = onSwap, enabled = idle, colors = buttonColors) { Icon(Icons.Default.SwapVert, "Swap sides") }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            StatusChip(state.phase, state.message ?: statusText(state.phase, state.online))
+            StatusChip(state.phase, state.message ?: statusText(state))
         }
         IconButton(onClick = onPhrases, colors = buttonColors) { Icon(Icons.Default.Keyboard, "Type or use a phrase") }
+        IconButton(
+            onClick = onToggleHandsFree,
+            enabled = idle,
+            colors = if (state.handsFree) {
+                IconButtonDefaults.filledIconButtonColors(containerColor = MaterialTheme.colorScheme.primary)
+            } else {
+                buttonColors
+            },
+        ) {
+            Icon(
+                if (state.handsFree) Icons.Default.Hearing else Icons.Default.HearingDisabled,
+                if (state.handsFree) "Hands-free on; tap to use the talk buttons" else "Hands-free: listen to both people without tapping",
+            )
+        }
         if (state.onlineAvailable) {
             IconButton(
                 onClick = onToggleOnline,
@@ -233,10 +276,19 @@ private fun ControlBar(
     }
 }
 
-private fun statusText(phase: Phase, online: Boolean) = when (phase) {
+/** Nothing is in progress: either ready, or hands-free waiting for someone to speak. */
+private val EngineState.isIdle: Boolean
+    get() = phase == Phase.READY || phase == Phase.FAILED ||
+        (handsFree && phase == Phase.LISTENING && activeSide == null && !hearing)
+
+private fun statusText(state: EngineState) = when (state.phase) {
     Phase.LOADING -> "Loading models"
-    Phase.READY -> if (online) "Online · ready" else "Offline · ready"
-    Phase.LISTENING -> "Listening"
+    Phase.READY -> if (state.online) "Online · ready" else "Offline · ready"
+    Phase.LISTENING -> when {
+        state.activeSide != null -> "Listening"
+        state.hearing -> "Hearing someone…"
+        else -> (if (state.online) "Online" else "Offline") + " · hands-free"
+    }
     Phase.RECOGNISING -> "Recognising"
     Phase.TRANSLATING -> "Translating"
     Phase.SPEAKING -> "Speaking"
@@ -249,6 +301,7 @@ private fun Half(
     pair: LanguagePair,
     state: EngineState,
     showLatency: Boolean,
+    captionScale: Float,
     onTalk: (Side) -> Unit,
     onReplay: (Line) -> Unit,
     languageEnabled: Boolean,
@@ -260,7 +313,8 @@ private fun Half(
     val speakers = LocalSpeakers.current
     val mine = speakers.of(viewer)
     val listState = rememberLazyListState()
-    val itemCount = state.lines.size + if (state.activeSide != null) 1 else 0
+    val live = state.activeSide != null || state.hearing
+    val itemCount = state.lines.size + if (live) 1 else 0
     LaunchedEffect(itemCount, state.partial.length) {
         if (itemCount > 0) listState.animateScrollToItem(itemCount - 1)
     }
@@ -304,11 +358,11 @@ private fun Half(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(state.lines, key = { it.id }) { line ->
-                            Bubble(line, viewer, showLatency, onReplay)
+                            Bubble(line, viewer, showLatency, captionScale, onReplay)
                         }
-                        if (state.activeSide != null) {
+                        if (live) {
                             item(key = "live") {
-                                LiveBubble(state, viewer, language)
+                                LiveBubble(state, viewer, language, captionScale)
                             }
                         }
                     }
@@ -384,7 +438,10 @@ private fun EmptyHint(language: Language, modifier: Modifier) {
 }
 
 @Composable
-private fun Bubble(line: Line, viewer: Side, showLatency: Boolean, onReplay: (Line) -> Unit) {
+private fun Bubble(line: Line, viewer: Side, showLatency: Boolean, captionScale: Float, onReplay: (Line) -> Unit) {
+    val clipboard = LocalClipboard.current
+    val haptics = LocalHapticFeedback.current
+    val copyScope = rememberCoroutineScope()
     val mine = line.side == viewer
     val colors = LocalSpeakers.current.of(line.side)
     // Your own words stay in your language; the other person's arrive translated, large.
@@ -409,8 +466,16 @@ private fun Bubble(line: Line, viewer: Side, showLatency: Boolean, onReplay: (Li
                 contentColor = if (mine) MaterialTheme.colorScheme.onSurface else colors.onBubble,
                 modifier = Modifier.widthIn(max = 330.dp).weight(1f, fill = false),
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                    Text(text, style = if (mine) AppText.own else AppText.translation)
+                Column(
+                    Modifier
+                        // Long-press copies the text as this reader sees it.
+                        .combinedClickable(onLongClickLabel = "Copy", onClick = {}, onLongClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            copyScope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("ViTranslate", text))) }
+                        })
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Text(text, style = (if (mine) AppText.own else AppText.translation).scaled(captionScale))
                     if (line.cutAtMaxLength) {
                         Text(
                             "Cut at maximum length",
@@ -448,7 +513,7 @@ private fun ReplayButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun LiveBubble(state: EngineState, viewer: Side, language: Language) {
+private fun LiveBubble(state: EngineState, viewer: Side, language: Language, captionScale: Float) {
     val mine = state.activeSide == viewer
     val colors = LocalSpeakers.current.of(state.activeSide ?: viewer)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
@@ -462,11 +527,11 @@ private fun LiveBubble(state: EngineState, viewer: Side, language: Language) {
                     // Partial captions are greyed until the turn is final.
                     Text(
                         state.partial,
-                        style = AppText.own,
+                        style = AppText.own.scaled(captionScale),
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
                     )
                 } else if (mine) {
-                    Text(language.listening, style = AppText.own, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(language.listening, style = AppText.own.scaled(captionScale), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     TypingDots(colors.accent)
                 }
@@ -495,11 +560,18 @@ private fun TypingDots(color: androidx.compose.ui.graphics.Color) {
 private fun TalkArea(side: Side, language: Language, state: EngineState, onTalk: (Side) -> Unit) {
     val colors = LocalSpeakers.current.of(side)
     val listeningHere = state.phase == Phase.LISTENING && state.activeSide == side
+    // Hands-free: both halves listen; either talk button still forces a turn for its side.
+    val waitingForAnyone = state.handsFree && state.phase == Phase.LISTENING && state.activeSide == null
     val busyHere = (state.phase == Phase.RECOGNISING || state.phase == Phase.TRANSLATING) && state.activeSide == side
     val enabled = when (state.phase) {
         Phase.READY, Phase.SPEAKING -> true
-        Phase.LISTENING -> listeningHere
+        Phase.LISTENING -> listeningHere || waitingForAnyone
         else -> false
+    }
+    val label = when {
+        listeningHere -> language.listening
+        waitingForAnyone -> language.listeningAll
+        else -> language.tapToSpeak
     }
     Column(
         Modifier.fillMaxWidth().padding(bottom = 6.dp),
@@ -507,18 +579,19 @@ private fun TalkArea(side: Side, language: Language, state: EngineState, onTalk:
     ) {
         MicButton(
             colors = colors,
-            listening = listeningHere,
+            listening = listeningHere || waitingForAnyone,
             busy = busyHere,
             enabled = enabled,
-            level = if (listeningHere) state.level else 0f,
-            contentDescription = if (listeningHere) language.listening else language.tapToSpeak,
+            level = if (listeningHere || waitingForAnyone) state.level else 0f,
+            contentDescription = label,
             onClick = { onTalk(side) },
             size = 76.dp,
+            showStop = listeningHere,
         )
         Text(
-            if (listeningHere) language.listening else language.tapToSpeak,
+            label,
             style = MaterialTheme.typography.labelLarge,
-            color = if (listeningHere) colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (listeningHere || waitingForAnyone) colors.accent else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -542,3 +615,7 @@ private fun Modifier.fadeTopEdge(height: androidx.compose.ui.unit.Dp = 28.dp): M
                 blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
             )
         }
+
+/** Caption text at the reader's chosen size. */
+private fun TextStyle.scaled(scale: Float): TextStyle =
+    if (scale == 1f) this else copy(fontSize = fontSize * scale, lineHeight = lineHeight * scale)

@@ -25,6 +25,8 @@ enum class Language(
     val translatingNotice: String,
     val tapToSpeak: String,
     val listening: String,
+    /** Hands-free mode: shown while the phone listens for either person. */
+    val listeningAll: String,
     /** Shown on an empty half, in this language. */
     val emptyHint: String,
     /** Shown on both halves while online mode is on, so each person knows their speech leaves the phone. */
@@ -44,6 +46,7 @@ enum class Language(
         translatingNotice = "This conversation is being translated on this phone",
         tapToSpeak = "Tap to speak",
         listening = "Listening…",
+        listeningAll = "Listening · just speak",
         emptyHint = "Tap the microphone and speak English",
         onlineNotice = "Online: speech is sent over the internet to be translated",
         starterPhrases = listOf(
@@ -67,6 +70,7 @@ enum class Language(
         translatingNotice = "इस बातचीत का अनुवाद इस फ़ोन पर हो रहा है",
         tapToSpeak = "बोलने के लिए दबाएँ",
         listening = "सुन रहा है…",
+        listeningAll = "सुन रहा है · बस बोलिए",
         emptyHint = "माइक दबाएँ और हिन्दी में बोलें",
         onlineNotice = "ऑनलाइन: अनुवाद के लिए आवाज़ इंटरनेट पर भेजी जा रही है",
         starterPhrases = listOf(
@@ -90,6 +94,7 @@ enum class Language(
         translatingNotice = "這段對話正在這支手機上翻譯",
         tapToSpeak = "按一下說話",
         listening = "正在聆聽…",
+        listeningAll = "正在聆聽・直接說話即可",
         emptyHint = "按下麥克風，用中文說話",
         onlineNotice = "線上模式：語音會透過網路傳送翻譯",
         starterPhrases = listOf(
@@ -114,6 +119,7 @@ enum class Language(
         translatingNotice = "この会話はこのスマートフォンで翻訳されています",
         tapToSpeak = "タップして話す",
         listening = "聞いています…",
+        listeningAll = "聞いています・そのまま話してください",
         emptyHint = "マイクをタップして日本語で話してください",
         onlineNotice = "オンライン：音声はインターネット経由で送信され翻訳されます",
         starterPhrases = listOf(
@@ -137,6 +143,7 @@ enum class Language(
         translatingNotice = "이 대화는 이 휴대폰에서 번역되고 있습니다",
         tapToSpeak = "눌러서 말하기",
         listening = "듣고 있어요…",
+        listeningAll = "듣고 있어요 · 그냥 말씀하세요",
         emptyHint = "마이크를 누르고 한국어로 말하세요",
         onlineNotice = "온라인: 음성이 인터넷으로 전송되어 번역됩니다",
         starterPhrases = listOf(
@@ -160,6 +167,7 @@ enum class Language(
         translatingNotice = "Esta conversación se está traduciendo en este teléfono",
         tapToSpeak = "Toca para hablar",
         listening = "Escuchando…",
+        listeningAll = "Escuchando · solo hable",
         emptyHint = "Toca el micrófono y habla en español",
         onlineNotice = "En línea: la voz se envía por internet para traducirla",
         starterPhrases = listOf(
@@ -183,6 +191,7 @@ enum class Language(
         translatingNotice = "Cette conversation est traduite sur ce téléphone",
         tapToSpeak = "Touchez pour parler",
         listening = "À l'écoute…",
+        listeningAll = "À l'écoute · parlez simplement",
         emptyHint = "Touchez le micro et parlez en français",
         onlineNotice = "En ligne : la voix est envoyée sur Internet pour être traduite",
         starterPhrases = listOf(
@@ -206,6 +215,7 @@ enum class Language(
         translatingNotice = "Dieses Gespräch wird auf diesem Telefon übersetzt",
         tapToSpeak = "Zum Sprechen tippen",
         listening = "Hört zu…",
+        listeningAll = "Hört zu · einfach sprechen",
         emptyHint = "Tippen Sie auf das Mikrofon und sprechen Sie Deutsch",
         onlineNotice = "Online: Die Sprache wird zum Übersetzen über das Internet gesendet",
         starterPhrases = listOf(
@@ -229,6 +239,7 @@ enum class Language(
         translatingNotice = "Questa conversazione viene tradotta su questo telefono",
         tapToSpeak = "Tocca per parlare",
         listening = "In ascolto…",
+        listeningAll = "In ascolto · parli pure",
         emptyHint = "Tocca il microfono e parla in italiano",
         onlineNotice = "Online: la voce viene inviata via internet per essere tradotta",
         starterPhrases = listOf(
@@ -252,6 +263,7 @@ enum class Language(
         translatingNotice = "تتم ترجمة هذه المحادثة على هذا الهاتف",
         tapToSpeak = "اضغط للتحدث",
         listening = "جارٍ الاستماع…",
+        listeningAll = "جارٍ الاستماع · تحدث فقط",
         emptyHint = "اضغط على الميكروفون وتحدث بالعربية",
         onlineNotice = "متصل: يُرسل الصوت عبر الإنترنت لترجمته",
         starterPhrases = listOf(
@@ -275,6 +287,7 @@ enum class Language(
         translatingNotice = "บทสนทนานี้กำลังแปลบนโทรศัพท์เครื่องนี้",
         tapToSpeak = "แตะเพื่อพูด",
         listening = "กำลังฟัง…",
+        listeningAll = "กำลังฟัง · พูดได้เลย",
         emptyHint = "แตะไมโครโฟนแล้วพูดภาษาไทย",
         onlineNotice = "ออนไลน์: เสียงจะถูกส่งผ่านอินเทอร์เน็ตเพื่อแปล",
         starterPhrases = listOf(

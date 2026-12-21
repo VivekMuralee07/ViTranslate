@@ -1,5 +1,8 @@
 package com.vitranslate.ui.settings
 
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -125,8 +128,26 @@ fun SettingsContent(
                 ToggleRow("Speak translations aloud", null, s.speakTranslations) { on ->
                     onChange { it.copy(speakTranslations = on) }
                 }
+                ToggleRow(
+                    "Hands-free",
+                    "Listen all the time and tell who is speaking from their language. " +
+                        "Uses a Whisper model for language detection (100 MB if you don't have one).",
+                    s.handsFree,
+                ) { on -> onChange { it.copy(handsFree = on) } }
                 ToggleRow("Show latency", "Under your own lines, to check speed on this phone", s.showLatency) { on ->
                     onChange { it.copy(showLatency = on) }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("Caption size", style = MaterialTheme.typography.bodyLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    CAPTION_SIZES.forEachIndexed { i, (label, scale) ->
+                        SegmentedButton(
+                            selected = s.captionScale == scale,
+                            onClick = { onChange { it.copy(captionScale = scale) } },
+                            shape = SegmentedButtonDefaults.itemShape(i, CAPTION_SIZES.size),
+                            label = { Text(label, maxLines = 1) },
+                        )
+                    }
                 }
             }
 
@@ -276,3 +297,5 @@ private fun ModelRow(spec: ModelSpec, selected: Boolean, installed: Boolean, onS
         }
     }
 }
+
+private val CAPTION_SIZES = listOf("Small" to 0.85f, "Normal" to 1f, "Large" to 1.2f, "Huge" to 1.45f)

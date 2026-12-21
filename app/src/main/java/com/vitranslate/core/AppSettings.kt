@@ -28,6 +28,10 @@ data class Settings(
     val codeMixHindi: Boolean = false,
     /** Speak English with the downloaded Kokoro voice instead of the phone's own. */
     val naturalEnglishVoice: Boolean = false,
+    /** Listen all the time and detect who is speaking, instead of tapping a button per turn. */
+    val handsFree: Boolean = false,
+    /** Size of the conversation captions, 1 = normal. */
+    val captionScale: Float = 1f,
 ) {
     val relayConfigured: Boolean get() = relayUrl.isNotBlank() && relayToken.isNotBlank()
 }
@@ -65,6 +69,8 @@ class AppSettings(context: Context) {
             relayToken = prefs.getString("relayToken", defaults.relayToken)!!,
             codeMixHindi = prefs.getBoolean("codeMixHindi", defaults.codeMixHindi),
             naturalEnglishVoice = prefs.getBoolean("naturalEnglishVoice", defaults.naturalEnglishVoice),
+            handsFree = prefs.getBoolean("handsFree", defaults.handsFree),
+            captionScale = prefs.getFloat("captionScale", defaults.captionScale),
         )
     }
 
@@ -81,5 +87,7 @@ class AppSettings(context: Context) {
         putString("relayToken", s.relayToken.trim())
         putBoolean("codeMixHindi", s.codeMixHindi)
         putBoolean("naturalEnglishVoice", s.naturalEnglishVoice)
+        putBoolean("handsFree", s.handsFree)
+        putFloat("captionScale", s.captionScale)
     }
 }

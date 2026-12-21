@@ -21,6 +21,9 @@ sealed interface ModelKind {
     /** SenseVoice Small, decoded per voice segment: Mandarin, Cantonese, English, Japanese, Korean. */
     data class SenseVoice(val model: String, val tokens: String) : ModelKind
 
+    /** Adds punctuation and capitals to English text from a recogniser that has none. */
+    data class Punctuation(val model: String, val vocab: String) : ModelKind
+
     /** Kokoro text-to-speech. [dataDir] is espeak-ng's data, kept as a directory. */
     data class Kokoro(
         val model: String,
@@ -158,7 +161,25 @@ object ModelCatalog {
         )
     }
 
-    val all = listOf(sileroVad, zipformerEn, senseVoice, whisperTiny, whisperBase, whisperSmall, kokoroEnglish)
+    /**
+     * CNN-BiLSTM punctuation and casing for English. The streaming Zipformer writes lower-case
+     * words with no punctuation, which ML Kit translates poorly; this restores sentences first.
+     */
+    val punctuationEn = run {
+        val kind = ModelKind.Punctuation(model = "model.int8.onnx", vocab = "bpe.vocab")
+        ModelSpec(
+            id = "punct-en-2024-08-06",
+            displayName = "English punctuation and capitals (int8)",
+            approxDownloadMb = 8,
+            kind = kind,
+            files = listOf(kind.model, kind.vocab),
+            fileBaseUrl = "$HF/sherpa-onnx-online-punct-en-2024-08-06/resolve/main",
+            archiveUrl = "https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-online-punct-en-2024-08-06.tar.bz2",
+            licence = "Apache-2.0",
+        )
+    }
+
+    val all = listOf(sileroVad, zipformerEn, senseVoice, whisperTiny, whisperBase, whisperSmall, kokoroEnglish, punctuationEn)
 
     fun byId(id: String): ModelSpec? = all.firstOrNull { it.id == id }
 
@@ -186,6 +207,27 @@ object ModelCatalog {
     fun recogniserFor(language: Language, chosen: Map<Language, String>, tier: DeviceTier = DeviceTier.MID): ModelSpec =
         chosen[language]?.let(::byId)?.takeIf { language in it.languages }
             ?: defaultRecogniser(language, tier)
+
+    /** The punctuation pack for a recogniser whose output has none, or null. */
+    fun punctuationFor(language: Language, recogniser: ModelSpec): ModelSpec? =
+        if (language == Language.ENGLISH && recogniser.kind is ModelKind.StreamingTransducer) punctuationEn else null
+
+    /**
+     * The Whisper model that detects who is speaking in hands-free mode. A Whisper model the
+     * conversation already uses is reused; otherwise Tiny, which picked the right language in
+     * 25 of 30 test clips from 1 s of speech and all of them from 4 s.
+     */
+    fun languageIdFor(recognisers: Collection<ModelSpec>): ModelSpec =
+        recognisers.filter { it.kind is ModelKind.Whisper }.maxByOrNull { it.approxDownloadMb } ?: whisperTiny
+
+    /** Every pack a conversation needs with these settings. */
+    fun packsFor(pair: com.vitranslate.core.LanguagePair, chosen: Map<Language, String>, tier: DeviceTier, handsFree: Boolean): List<ModelSpec> {
+        val languages = listOf(pair.near, pair.far).distinct()
+        val recognisers = languages.map { recogniserFor(it, chosen, tier) }
+        val punctuation = languages.mapNotNull { punctuationFor(it, recogniserFor(it, chosen, tier)) }
+        val languageId = if (handsFree) listOf(languageIdFor(recognisers)) else emptyList()
+        return (listOf(sileroVad) + recognisers + punctuation + languageId).distinctBy { it.id }
+    }
 
     /** A smaller recogniser to suggest when this one is too slow on the phone, or null. */
     fun smallerThan(spec: ModelSpec): ModelSpec? = when (spec.id) {

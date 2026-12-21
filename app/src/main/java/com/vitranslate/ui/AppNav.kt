@@ -52,11 +52,7 @@ fun AppNav() {
                 onHistory = { nav.navigate(Routes.HISTORY) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
                 onPhrases = { nav.navigate(Routes.PHRASES) },
-                // Swapping reloads the recognisers, so it goes back through setup.
-                onSwap = {
-                    container.settings.update { it.copy(pair = it.pair.swapped()) }
-                    toSetup()
-                },
+                onNeedPacks = toSetup,
                 // A new language may need its packs, so it also goes through setup, which
                 // forwards at once when they are already on the phone.
                 onLanguage = { side, language ->
