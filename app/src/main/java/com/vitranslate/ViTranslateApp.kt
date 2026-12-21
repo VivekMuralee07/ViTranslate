@@ -2,6 +2,9 @@ package com.vitranslate
 
 import android.app.Application
 import com.vitranslate.core.AppSettings
+import com.vitranslate.core.DeviceProfile
+import com.vitranslate.online.RelayClient
+import com.vitranslate.tts.VoiceRouter
 import com.vitranslate.data.AppDatabase
 import com.vitranslate.data.TranscriptRepository
 import com.vitranslate.models.ModelStore
@@ -19,11 +22,18 @@ class AppContainer(val app: Application) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = AppSettings(app)
     val modelStore = ModelStore(app)
-    val recognizerFactory = RecognizerFactory(modelStore)
+    /** Phone capability, for model defaults and threads. */
+    val device = DeviceProfile.detect(app)
+    val recognizerFactory = RecognizerFactory(modelStore, device.tier)
     val translator = TextTranslator()
+    /** The phone's own voices. */
     val speaker by lazy { Speaker(app) }
+    /** What conversations speak with: Kokoro for English when chosen, else the phone's voices. */
+    val voices by lazy { VoiceRouter(speaker, settings, modelStore, device.tier) }
+    val relay = RelayClient()
     private val database = AppDatabase.create(app)
     val transcripts = TranscriptRepository(database.transcriptDao())
+    val phrases = database.phraseDao()
     val updates = UpdateManager(app, settings)
 
     init {

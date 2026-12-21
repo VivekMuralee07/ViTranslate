@@ -41,25 +41,48 @@ class ModelDownloader(
         }
     }
 
-    /** Streams a .tar.bz2 and keeps only the files the spec names, wherever they sit in the archive. */
+    /**
+     * Streams a .tar.bz2 and keeps only the files the spec names, wherever they sit in the
+     * archive, plus the whole of any directory in [ModelSpec.dirs], keeping its layout.
+     */
     fun extractFromArchive(spec: ModelSpec, url: String, dir: File, onProgress: (Float) -> Unit) {
         val wanted = spec.files.toMutableSet()
+        val dirsSeen = mutableSetOf<String>()
+        val root = dir.canonicalFile
         open(url).use { dl ->
             val counting = CountingInputStream(dl.stream)
             TarArchiveInputStream(BZip2CompressorInputStream(counting.buffered())).use { tar ->
-                while (wanted.isNotEmpty()) {
+                // Directories can be spread through the archive, so read to the end when there are any.
+                while (wanted.isNotEmpty() || spec.dirs.isNotEmpty()) {
                     val entry = tar.nextEntry ?: break
+                    if (entry.isDirectory) continue
                     val name = entry.name.substringAfterLast('/')
-                    if (entry.isDirectory || name !in wanted) continue
-                    val part = File(dir, "$name.part")
+                    val relative = when {
+                        name in wanted -> name
+                        else -> keptDirPath(entry.name, spec.dirs)?.also { dirsSeen += it.substringBefore('/') }
+                    } ?: continue
+                    val target = File(root, relative).canonicalFile
+                    // Refuse entries that would escape the model directory ("../" in the archive).
+                    if (!target.path.startsWith(root.path + File.separator)) throw IOException("Bad path ${entry.name}")
+                    target.parentFile?.mkdirs()
+                    val part = File(target.parentFile, "${target.name}.part")
                     part.outputStream().use { tar.copyTo(it) }
-                    if (!part.renameTo(File(dir, name))) throw IOException("Could not move $part")
+                    if (!part.renameTo(target)) throw IOException("Could not move $part")
                     wanted -= name
                     onProgress(if (dl.lengthBytes > 0) counting.count.toFloat() / dl.lengthBytes else -1f)
                 }
             }
         }
         if (wanted.isNotEmpty()) throw IOException("Archive for ${spec.id} lacks $wanted")
+        val missingDirs = spec.dirs.filter { it !in dirsSeen }
+        if (missingDirs.isNotEmpty()) throw IOException("Archive for ${spec.id} lacks $missingDirs")
+    }
+
+    /** "pack/espeak-ng-data/lang/hi" with dirs [espeak-ng-data] → "espeak-ng-data/lang/hi". */
+    private fun keptDirPath(entryName: String, dirs: List<String>): String? {
+        val parts = entryName.split('/')
+        val at = parts.indexOfFirst { it in dirs }
+        return if (at >= 0 && at < parts.size - 1) parts.drop(at).joinToString("/") else null
     }
 
     private fun copyWithProgress(input: InputStream, out: File, length: Long, onFraction: (Float) -> Unit) {

@@ -13,7 +13,8 @@ class ModelStore(context: Context) {
 
     fun isInstalled(spec: ModelSpec): Boolean =
         File(dirFor(spec), COMPLETE_MARKER).exists() &&
-            spec.files.all { File(dirFor(spec), it).length() > 0 }
+            spec.files.all { File(dirFor(spec), it).length() > 0 } &&
+            spec.dirs.all { File(dirFor(spec), it).list()?.isNotEmpty() == true }
 
     fun markInstalled(spec: ModelSpec) {
         File(dirFor(spec), COMPLETE_MARKER).writeText(spec.files.joinToString("\n"))

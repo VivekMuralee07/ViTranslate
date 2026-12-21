@@ -56,7 +56,7 @@ class SetupViewModel(private val app: Application, private val c: AppContainer) 
     private val settings = c.settings.current
     private val languages = listOf(settings.pair.near, settings.pair.far).distinct()
     private val specs: List<ModelSpec> =
-        (listOf(ModelCatalog.sileroVad) + languages.map { ModelCatalog.recogniserFor(it, settings.asrModel) })
+        (listOf(ModelCatalog.sileroVad) + languages.map { ModelCatalog.recogniserFor(it, settings.asrModel, c.device.tier) })
             .distinctBy { it.id }
     /** English is built into ML Kit. */
     private val mlKitLanguages = languages.filter { it != Language.ENGLISH }

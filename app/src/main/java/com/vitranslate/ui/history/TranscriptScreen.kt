@@ -70,7 +70,7 @@ class TranscriptViewModel(private val c: AppContainer, private val id: Long) : V
     }
 
     fun play(text: String, language: Language) {
-        viewModelScope.launch { c.speaker.speak(text, language) }
+        viewModelScope.launch { c.voices.speak(text, language) }
     }
 
     fun exportText(): String? = conversation.value?.let { TranscriptExport.toText(it, utterances.value) }

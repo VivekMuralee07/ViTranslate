@@ -21,19 +21,23 @@ class ConversationViewModel(private val c: AppContainer) : ViewModel() {
             pair = pair,
             vadModel = ModelCatalog.sileroVad,
             recognisers = listOf(pair.near, pair.far).associateWith {
-                ModelCatalog.recogniserFor(it, settings.asrModel)
+                ModelCatalog.recogniserFor(it, settings.asrModel, c.device.tier)
             },
             endSilenceMs = settings.endSilenceMs,
             maxTurnSeconds = settings.maxTurnSeconds,
             speakTranslations = settings.speakTranslations,
+            relayUrl = settings.relayUrl,
+            relayToken = settings.relayToken,
+            codeMixHindi = settings.codeMixHindi,
         ),
         scope = viewModelScope,
         factory = c.recognizerFactory,
         translator = c.translator,
-        speaker = c.speaker,
+        speaker = c.voices,
         session = c.transcripts.newSession(pair),
         releaseScope = c.appScope,
         mic = MicRecorder(c.app, ConversationEngine.CHUNK_MS),
+        relay = c.relay,
     )
 
     val state = engine.state
@@ -44,6 +48,9 @@ class ConversationViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun onTalk(side: Side) = engine.onTalkPressed(side)
+
+    /** Online mode is per conversation and starts off each time. */
+    fun toggleOnline() = engine.setOnline(!state.value.online)
 
     /** Replays a line in the language of the person looking at it. */
     fun replay(line: Line, viewer: Side) = engine.speakLine(line, inTarget = line.side != viewer)

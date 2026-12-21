@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 
 /** The phone's own text-to-speech voices (the plan's Phase 1 default, zero app size). */
-class Speaker(context: Context) {
+class Speaker(context: Context) : SpeechOutput {
     private val ready = CompletableDeferred<Boolean>()
     private val pending = ConcurrentHashMap<String, Callbacks>()
 
@@ -66,7 +66,7 @@ class Speaker(context: Context) {
      * Speaks [text] and returns when it has finished (true) or was stopped or failed (false).
      * [onStart] fires when sound begins, for latency measurement. Cancelling stops the voice.
      */
-    suspend fun speak(text: String, language: Language, onStart: () -> Unit = {}): Boolean {
+    override suspend fun speak(text: String, language: Language, onStart: () -> Unit): Boolean {
         if (!ready.await() || text.isBlank()) return false
         return suspendCancellableCoroutine { cont ->
             val id = UUID.randomUUID().toString()
@@ -84,7 +84,7 @@ class Speaker(context: Context) {
         }
     }
 
-    fun stop() {
+    override fun stop() {
         tts.stop()
     }
 

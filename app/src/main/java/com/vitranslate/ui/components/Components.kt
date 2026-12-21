@@ -178,7 +178,13 @@ fun StatusChip(phase: Phase, text: String, modifier: Modifier = Modifier) {
     ) {
         Box(Modifier.size(8.dp).graphicsLayer { this.alpha = alpha }.clip(CircleShape).background(color))
         Spacer(Modifier.width(8.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, color = scheme.onSurface, maxLines = 1)
+        Text(
+            text,
+            style = MaterialTheme.typography.labelMedium,
+            color = scheme.onSurface,
+            maxLines = 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
     }
 }
 

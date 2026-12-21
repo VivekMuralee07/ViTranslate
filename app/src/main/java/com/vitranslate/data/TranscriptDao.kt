@@ -32,6 +32,12 @@ interface TranscriptDao {
     @Query("SELECT * FROM utterances WHERE conversationId = :conversationId ORDER BY createdAt")
     fun utterances(conversationId: Long): Flow<List<UtteranceEntity>>
 
+    @Query("SELECT * FROM conversations WHERE id IN (SELECT DISTINCT conversationId FROM utterances) ORDER BY startedAt")
+    suspend fun allConversations(): List<ConversationEntity>
+
+    @Query("SELECT * FROM utterances WHERE conversationId = :conversationId ORDER BY createdAt")
+    suspend fun utterancesOnce(conversationId: Long): List<UtteranceEntity>
+
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteConversation(id: Long)
 

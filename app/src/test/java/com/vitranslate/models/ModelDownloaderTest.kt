@@ -80,4 +80,37 @@ class ModelDownloaderTest {
         }
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("lacks"))
     }
+
+    private val withDir = spec.copy(id = "kokoro", files = listOf("model.onnx"), fileBaseUrl = null, dirs = listOf("espeak-ng-data"))
+
+    @Test fun keepsWholeDirectoriesWithTheirLayout() {
+        val dir = tmp.newFolder()
+        val archive = tarBz2(
+            mapOf(
+                "k/model.onnx" to "M",
+                "k/espeak-ng-data/hi_dict" to "H",
+                "k/espeak-ng-data/lang/inc/hi" to "L",
+                "k/other/skip.txt" to "x",
+            )
+        )
+        ModelDownloader { dl(archive) }.install(withDir, dir) {}
+        assertEquals("M", dir.resolve("model.onnx").readText())
+        assertEquals("L", dir.resolve("espeak-ng-data/lang/inc/hi").readText())
+        assertFalse(dir.resolve("other").exists())
+    }
+
+    @Test fun refusesArchiveEntriesThatEscapeTheFolder() {
+        val dir = tmp.newFolder()
+        val archive = tarBz2(mapOf("k/model.onnx" to "M", "k/espeak-ng-data/../../evil" to "x"))
+        val result = runCatching { ModelDownloader { dl(archive) }.install(withDir, dir) {} }
+        assertTrue(result.isFailure)
+        assertFalse(dir.parentFile!!.resolve("evil").exists())
+    }
+
+    @Test fun failsWhenAKeptDirectoryIsMissing() {
+        val dir = tmp.newFolder()
+        val archive = tarBz2(mapOf("k/model.onnx" to "M"))
+        val result = runCatching { ModelDownloader { dl(archive) }.install(withDir, dir) {} }
+        assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("espeak-ng-data"))
+    }
 }

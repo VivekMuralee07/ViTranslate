@@ -1,0 +1,21 @@
+{
+  "name": "vitranslate-relay",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Holds the API keys for ViTranslate's online mode and forwards phone audio to Gemini Live Translate or Sarvam.",
+  "type": "module",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@google/genai": "3.12.0",
+    "sarvamai": "1.1.23",
+    "ws": "8.23.4"
+  }
+}
