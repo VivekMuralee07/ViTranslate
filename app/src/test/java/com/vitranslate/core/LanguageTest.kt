@@ -37,4 +37,13 @@ class LanguageTest {
         assertEquals(ModelCatalog.senseVoice, ModelCatalog.defaultRecogniser(Language.KOREAN))
         assertEquals(ModelCatalog.whisperSmall, ModelCatalog.defaultRecogniser(Language.ARABIC, DeviceTier.HIGH))
     }
+
+    @Test
+    fun pickingALanguageForOneSide() {
+        val pair = LanguagePair(Language.ENGLISH, Language.HINDI)
+        assertEquals(LanguagePair(Language.ENGLISH, Language.THAI), pair.with(Side.FAR, Language.THAI))
+        assertEquals(LanguagePair(Language.FRENCH, Language.HINDI), pair.with(Side.NEAR, Language.FRENCH))
+        assertEquals(pair.swapped(), pair.with(Side.NEAR, Language.HINDI))
+        assertEquals(pair, pair.with(Side.FAR, Language.HINDI))
+    }
 }

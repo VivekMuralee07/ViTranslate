@@ -73,8 +73,8 @@ import com.vitranslate.core.Side
 import com.vitranslate.pipeline.EngineState
 import com.vitranslate.pipeline.Line
 import com.vitranslate.pipeline.Phase
+import com.vitranslate.ui.components.LanguageMenu
 import com.vitranslate.ui.components.MicButton
-import com.vitranslate.ui.components.Pill
 import com.vitranslate.ui.components.StatusChip
 import com.vitranslate.ui.containerViewModel
 import com.vitranslate.ui.theme.AppText
@@ -82,7 +82,13 @@ import com.vitranslate.ui.theme.LocalSpeakers
 import com.vitranslate.update.UpdateState
 
 @Composable
-fun ConversationScreen(onHistory: () -> Unit, onSettings: () -> Unit, onSwap: () -> Unit, onPhrases: () -> Unit) {
+fun ConversationScreen(
+    onHistory: () -> Unit,
+    onSettings: () -> Unit,
+    onSwap: () -> Unit,
+    onPhrases: () -> Unit,
+    onLanguage: (Side, Language) -> Unit,
+) {
     val vm = containerViewModel { ConversationViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
     val update by vm.updates.collectAsStateWithLifecycle()
@@ -118,6 +124,7 @@ fun ConversationScreen(onHistory: () -> Unit, onSettings: () -> Unit, onSwap: ()
         onSwap = onSwap,
         onToggleOnline = vm::toggleOnline,
         onPhrases = onPhrases,
+        onLanguage = onLanguage,
     )
 }
 
@@ -139,7 +146,11 @@ fun ConversationContent(
     onSwap: () -> Unit,
     onToggleOnline: () -> Unit = {},
     onPhrases: () -> Unit = {},
+    onLanguage: (Side, Language) -> Unit = { _, _ -> },
+    /** For screenshots: opens this side's language menu. */
+    menuOpenFor: Side? = null,
 ) {
+    val idle = state.phase == Phase.READY || state.phase == Phase.FAILED
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Half(
@@ -149,6 +160,9 @@ fun ConversationContent(
                 showLatency = false,
                 onTalk = onTalk,
                 onReplay = { onReplay(it, Side.FAR) },
+                languageEnabled = idle,
+                onLanguage = { onLanguage(Side.FAR, it) },
+                menuInitiallyOpen = menuOpenFor == Side.FAR,
                 modifier = Modifier.weight(1f).rotate(180f),
             )
             ControlBar(state, updateWaiting, onHistory, onSettings, onSwap, onToggleOnline, onPhrases)
@@ -159,6 +173,9 @@ fun ConversationContent(
                 showLatency = showLatency,
                 onTalk = onTalk,
                 onReplay = { onReplay(it, Side.NEAR) },
+                languageEnabled = idle,
+                onLanguage = { onLanguage(Side.NEAR, it) },
+                menuInitiallyOpen = menuOpenFor == Side.NEAR,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -234,6 +251,9 @@ private fun Half(
     showLatency: Boolean,
     onTalk: (Side) -> Unit,
     onReplay: (Line) -> Unit,
+    languageEnabled: Boolean,
+    onLanguage: (Language) -> Unit,
+    menuInitiallyOpen: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val language = pair.languageOf(viewer)
@@ -255,7 +275,14 @@ private fun Half(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Pill(language.nativeName, dot = mine.accent)
+                LanguageMenu(
+                    selected = language,
+                    other = pair.languageOf(pair.otherSide(viewer)),
+                    accent = mine.accent,
+                    enabled = languageEnabled,
+                    initiallyOpen = menuInitiallyOpen,
+                    onSelect = onLanguage,
+                )
                 Spacer(Modifier.weight(1f))
                 if (state.online) {
                     // Both people see, in their own language, that speech now leaves the phone.

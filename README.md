@@ -29,12 +29,12 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | ![](docs/screenshots/conversation-light.png) | ![](docs/screenshots/setup-light.png) | ![](docs/screenshots/history-light.png) | ![](docs/screenshots/settings-light.png) |
 | ![](docs/screenshots/conversation-dark.png) | ![](docs/screenshots/setup-dark.png) | ![](docs/screenshots/history-dark.png) | ![](docs/screenshots/settings-dark.png) |
 
-| Online mode | Phrase cards | Phrase shown to them |
-|---|---|---|
-| ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) |
-| ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) |
+| Online mode | Phrase cards | Phrase shown to them | Language menu |
+|---|---|---|---|
+| ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) | ![](docs/screenshots/conversation-language-menu-light.png) |
+| ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) | ![](docs/screenshots/conversation-language-menu-dark.png) |
 
-The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
+Tap the language name at the top of either half to pick that person's language from a drop-down list; picking the other person's language swaps the sides. The setup screen has the same picker. The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
 
 To regenerate these images (JVM only, no device needed), run `./gradlew :app:testDebugUnitTest -Pscreenshots`.
 
