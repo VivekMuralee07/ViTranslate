@@ -18,6 +18,37 @@ data class SeenLine(val text: String, val corners: List<Float>) {
     }
 
     companion object {
+        /**
+         * A line from its level bounding [left]..[bottom] and its tilt. The camera hands over boxes
+         * already in the screen's coordinates but corner points still in the sensor's (turned a
+         * quarter for a phone held upright), so the corners are used only for the tilt, folded
+         * into ±45°, and the turned rectangle is rebuilt inside the box.
+         */
+        fun tilted(text: String, left: Float, top: Float, right: Float, bottom: Float, rawAngle: Float): SeenLine {
+            var a = rawAngle % 90f
+            if (a > 45f) a -= 90f
+            if (a < -45f) a += 90f
+            val bw = right - left
+            val bh = bottom - top
+            // Only small tilts can be undone from the box; steep ones are drawn level.
+            if (abs(a) < 1f || abs(a) > 30f) return box(text, left, top, right, bottom)
+            val rad = Math.toRadians(a.toDouble())
+            val c = abs(cos(rad)).toFloat()
+            val sn = abs(sin(rad)).toFloat()
+            val d = c * c - sn * sn
+            val w = ((bw * c - bh * sn) / d).coerceAtLeast(bw * 0.5f)
+            val h = ((bh * c - bw * sn) / d).coerceAtLeast(1f)
+            if (h > bh || w > bw * 1.2f) return box(text, left, top, right, bottom)
+            val cx = (left + right) / 2; val cy = (top + bottom) / 2
+            val cosA = cos(rad).toFloat(); val sinA = sin(rad).toFloat()
+            val pts = listOf(-w / 2 to -h / 2, w / 2 to -h / 2, w / 2 to h / 2, -w / 2 to h / 2)
+            return SeenLine(text, pts.flatMap { (u, v) -> listOf(cx + u * cosA - v * sinA, cy + u * sinA + v * cosA) })
+        }
+
+        /** The slope of the top edge of four corners, in degrees. */
+        fun slope(corners: List<Float>): Float =
+            Math.toDegrees(atan2((corners[3] - corners[1]).toDouble(), (corners[2] - corners[0]).toDouble())).toFloat()
+
         /** A level line from its box. */
         fun box(text: String, left: Float, top: Float, right: Float, bottom: Float) =
             SeenLine(text, listOf(left, top, right, top, right, bottom, left, bottom))
