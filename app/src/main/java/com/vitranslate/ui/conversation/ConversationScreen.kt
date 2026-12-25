@@ -69,6 +69,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -115,6 +116,7 @@ fun ConversationScreen(
     onHistory: () -> Unit,
     onSettings: () -> Unit,
     onPhrases: () -> Unit,
+    onCamera: () -> Unit,
     onLanguage: (Side, Language) -> Unit,
     /** The settings now need a pack that isn't on the phone; setup downloads it. */
     onNeedPacks: () -> Unit,
@@ -161,6 +163,7 @@ fun ConversationScreen(
         onToggleOnline = vm::toggleOnline,
         onToggleHandsFree = { if (!vm.toggleHandsFree()) onNeedPacks() },
         onPhrases = onPhrases,
+        onCamera = onCamera,
         onLanguage = onLanguage,
     )
 }
@@ -184,6 +187,7 @@ fun ConversationContent(
     onToggleHandsFree: () -> Unit = {},
     captionScale: Float = 1f,
     onPhrases: () -> Unit = {},
+    onCamera: () -> Unit = {},
     onLanguage: (Side, Language) -> Unit = { _, _ -> },
     /** For screenshots: opens this side's language menu. */
     menuOpenFor: Side? = null,
@@ -222,7 +226,7 @@ fun ConversationContent(
                 cue = if (cue.side == Side.FAR) cue.count else 0,
                 modifier = Modifier.weight(1f).rotate(180f),
             )
-            ControlBar(state, updateWaiting, onHistory, onSettings, onToggleOnline, onToggleHandsFree, onPhrases)
+            ControlBar(state, updateWaiting, onHistory, onSettings, onToggleOnline, onToggleHandsFree, onPhrases, onCamera)
             state.message?.let { MessageLine(it) }
             Half(
                 viewer = Side.NEAR,
@@ -251,6 +255,7 @@ private fun ControlBar(
     onToggleOnline: () -> Unit,
     onToggleHandsFree: () -> Unit,
     onPhrases: () -> Unit,
+    onCamera: () -> Unit,
 ) {
     val idle = state.isIdle
     // One rounded toolbar; toggles show their state as a filled circle.
@@ -269,6 +274,7 @@ private fun ControlBar(
                 StatusChip(state.phase, statusText(state))
             }
             ToolButton(Icons.Default.Keyboard, "Type or use a phrase", onClick = onPhrases)
+            ToolButton(Icons.Default.PhotoCamera, "Translate text with the camera", enabled = state.isIdle, onClick = onCamera)
             ToolButton(
                 if (state.handsFree) Icons.Default.Hearing else Icons.Default.HearingDisabled,
                 if (state.handsFree) "Hands-free on; tap to use the talk buttons" else "Hands-free: listen to both people without tapping",

@@ -6,6 +6,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.vitranslate.ui.camera.CameraTranslateScreen
 import com.vitranslate.ui.conversation.ConversationScreen
 import com.vitranslate.ui.history.HistoryScreen
 import com.vitranslate.ui.history.TranscriptScreen
@@ -20,6 +21,7 @@ object Routes {
     const val TRANSCRIPT = "transcript/{id}"
     const val SETTINGS = "settings"
     const val PHRASES = "phrases"
+    const val CAMERA = "camera"
     fun transcript(id: Long) = "transcript/$id"
 }
 
@@ -52,6 +54,7 @@ fun AppNav() {
                 onHistory = { nav.navigate(Routes.HISTORY) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
                 onPhrases = { nav.navigate(Routes.PHRASES) },
+                onCamera = { nav.navigate(Routes.CAMERA) },
                 onNeedPacks = toSetup,
                 // A new language may need its packs, so it also goes through setup, which
                 // forwards at once when they are already on the phone.
@@ -69,6 +72,9 @@ fun AppNav() {
         }
         composable(Routes.PHRASES) {
             PhrasesScreen(onBack = { nav.popBackStack() })
+        }
+        composable(Routes.CAMERA) {
+            CameraTranslateScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(onDone = toSetup)

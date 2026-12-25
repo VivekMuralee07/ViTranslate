@@ -151,6 +151,17 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.mlkit.translate)
+    // Camera translation: CameraX with ML Kit text recognition. The Play services builds keep
+    // the APK small; each script's reader downloads once through Google Play services.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
+    implementation(libs.androidx.camera.mlkit.vision)
+    implementation(libs.mlkit.text.latin)
+    implementation(libs.mlkit.text.chinese)
+    implementation(libs.mlkit.text.devanagari)
+    implementation(libs.mlkit.text.japanese)
+    implementation(libs.mlkit.text.korean)
     implementation(libs.commons.compress)
     implementation(libs.okhttp)
 

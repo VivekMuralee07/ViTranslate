@@ -34,9 +34,9 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/conversation-hands-free-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) | ![](docs/screenshots/conversation-language-menu-light.png) |
 | ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/conversation-hands-free-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) | ![](docs/screenshots/conversation-language-menu-dark.png) |
 
-| History search | Settings: Speech | Settings: Online | Settings: About |
-|---|---|---|---|
-| ![](docs/screenshots/history-search-light.png) | ![](docs/screenshots/settings-speech-light.png) | ![](docs/screenshots/settings-online-light.png) | ![](docs/screenshots/settings-about-light.png) |
+| Camera translation | Tapped translation | History search | Settings: Speech | Settings: Online | Settings: About |
+|---|---|---|---|---|---|
+| ![](docs/screenshots/camera-live-light.png) | ![](docs/screenshots/camera-selected-light.png) | ![](docs/screenshots/history-search-light.png) | ![](docs/screenshots/settings-speech-light.png) | ![](docs/screenshots/settings-online-light.png) | ![](docs/screenshots/settings-about-light.png) |
 
 Tap the language name at the top of either half to pick that person's language from a drop-down list; picking the other person's language swaps the sides. The setup screen has the same picker. The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
 
@@ -96,6 +96,12 @@ While online, the phone still records the turn locally. If the relay fails or ta
 * **Natural English voice**: Kokoro (sherpa-onnx, int8, ~130 MB download) speaks English translations. It is offered on mid and high tier phones only. Kokoro skips words it has no pronunciation for, so the app spells numbers out and falls back to the system voice for any sentence with an unknown word (names, for example). Hindi and Mandarin stay on the system voices: Kokoro's Hindi needs a lexicon sherpa-onnx doesn't ship, and its Mandarin voices are weak.
 * **Phone tier** (Settings shows it): low is under 3.5 GB RAM or fewer than 6 cores; high is 7 GB and 8 cores or more. Low tier phones get Whisper tiny for Spanish, French, German and Italian by default, and no Kokoro; high tier phones run the recogniser on 4 threads. After three slow turns in a row (over 2.5 s), the app suggests a smaller model once.
 
+## Camera translation
+
+The camera button in the toolbar opens the camera. Point it at a sign, menu or label and each block of text is replaced on screen by its translation, live, sized to fit where the text was. Tap the pause button to hold the picture still, then tap any translation to read it larger with the original above it, play it aloud or copy it. The top bar picks the language read and the language to translate into (by default the other person's language into yours), and has a torch for dark menus.
+
+Everything runs on the phone: ML Kit text recognition reads Latin, Chinese, Devanagari, Japanese and Korean script, and the offline ML Kit translation models translate it. Each script's reader downloads once through Google Play services (a few MB). ML Kit can't read Arabic or Thai script yet, so those can be translated into but not read. Each block is translated once and remembered, so a steady picture costs nothing after the first moment. Pictures are never saved or sent.
+
 ## Phrase cards
 
 The keyboard button opens a page for typing instead of speaking. Translate a sentence, play it, or **Show** it full screen in large bold type, turned to face the other person, with the screen at full brightness and your own sentence small underneath. Save frequent sentences as cards; each language comes with a few suggestions.
@@ -114,7 +120,7 @@ The signing key and the CI secrets are described in [`signing/README.md`](signin
 
 ## Privacy
 
-Audio is processed in memory and dropped; only the text transcript is stored, on the phone. Offline, the network is used only to download model packs and app updates. Online mode is opt-in per conversation, always shown by a banner, and goes only to the relay you deploy. There is no analytics.
+Audio is processed in memory and dropped; only the text transcript is stored, on the phone. Camera frames are read on the phone and never saved or sent. Offline, the network is used only to download model packs and app updates. Online mode is opt-in per conversation, always shown by a banner, and goes only to the relay you deploy. There is no analytics.
 
 ## Building
 
