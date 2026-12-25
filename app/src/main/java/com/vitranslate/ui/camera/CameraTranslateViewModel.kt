@@ -91,6 +91,8 @@ data class CameraState(
     val explanation: Explanation? = null,
     /** Reading every translation aloud, in order. */
     val reading: Boolean = false,
+    /** Held still on its own once everything on screen was translated. */
+    val held: Boolean = false,
     val home: Money = Money.USD,
     /** Where the exchange rates come from and how old they are. */
     val ratesNote: String = "",
@@ -148,6 +150,12 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     /** Bumped when the languages change, so answers for the old ones are dropped. */
     private var generation = 0
     private var lastFrameAt = 0L
+    // Holding still once translated: when the text on screen last changed, when the camera went
+    // live, and what was on screen at the last hold (so going live again doesn't hold the same view).
+    private var trackIds: Set<Long> = emptySet()
+    private var idsChangedAt = 0L
+    private var liveSince = SystemClock.elapsedRealtime()
+    private var heldKeys: Set<String> = emptySet()
     private val ready = mutableSetOf<Language>()
     private val downloading = mutableSetOf<Language>()
     private var readJob: Job? = null
@@ -248,6 +256,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                 )
             }
         }
+        if (online == null) maybeHold()
         _state.update { st ->
             st.copy(
                 items = items,
@@ -255,6 +264,30 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                 message = st.message ?: if (st.needsOnline && !st.frozen) cantReadNote(st) else null,
             )
         }
+    }
+
+    /**
+     * Holds the picture still once every piece on screen is translated and the reading has
+     * stayed the same for a moment, so it can be read without keeping the phone steady.
+     */
+    private fun maybeHold() {
+        val s = _state.value
+        if (s.frozen || !c.settings.current.cameraAutoHold) return
+        val now = SystemClock.elapsedRealtime()
+        val tracks = tracker.current.filter { now - it.lastSeen < 300 }
+        val ids = tracks.mapTo(HashSet()) { it.id }
+        if (ids != trackIds) {
+            trackIds = ids
+            idsChangedAt = now
+        }
+        if (tracks.isEmpty() || now - idsChangedAt < HOLD_STEADY_MS || now - liveSince < HOLD_AFTER_LIVE_MS) return
+        val done = tracks.all { t -> entries[t.key]?.let { !it.failed } ?: false }
+        if (!done || tracks.none { t -> entries[t.key]?.let { !it.untouched || it.prices.isNotEmpty() } == true }) return
+        val keys = tracks.mapTo(HashSet()) { it.key }
+        // Going live again on the same view shouldn't hold it again at once.
+        if (heldKeys.isNotEmpty() && keys.count { it in heldKeys } * 2 >= keys.size) return
+        heldKeys = keys
+        _state.update { it.copy(frozen = true, held = true) }
     }
 
     private fun request(key: String, text: String) {
@@ -372,10 +405,12 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
             _state.update { it.copy(frozen = true) }
             return
         }
+        liveSince = SystemClock.elapsedRealtime()
+        trackIds = emptySet()
         stopReading()
         resetPicture()
         _state.update {
-            it.copy(frozen = false, photo = false, selectedId = null, document = false, explanation = null, onlineUsed = false, message = null, busy = false)
+            it.copy(frozen = false, held = false, photo = false, selectedId = null, document = false, explanation = null, onlineUsed = false, message = null, busy = false)
         }
         showDownloads()
     }
@@ -456,6 +491,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
 
     private fun changeLanguages(auto: Boolean, from: Language, to: Language) {
         generation++
+        heldKeys = emptySet()
         entries.clear()
         pending.clear()
         shown.clear()
@@ -590,6 +626,8 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         private const val MAX_IN_FLIGHT = 6
         private const val MIN_LETTERS_TO_IDENTIFY = 12
         private const val SAVED_MAX_SIDE = 1600f
+        private const val HOLD_STEADY_MS = 700L
+        private const val HOLD_AFTER_LIVE_MS = 1200L
 
         /** Signs abroad are in the other person's language: detect, reading their script, into the owner's. */
         fun initialState(near: Language, far: Language) = CameraState(auto = true, from = far, to = near)

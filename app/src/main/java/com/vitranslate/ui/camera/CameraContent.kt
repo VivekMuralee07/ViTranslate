@@ -464,6 +464,7 @@ private fun SavedBottomBar(state: CameraState, actions: CameraActions) {
 private fun StatusLine(state: CameraState, actions: CameraActions) {
     val text = state.message ?: when {
         state.photo && state.items.isEmpty() -> null
+        state.held && state.items.any { it.visible } -> "Translated and held still. Tap a translation for more, or ▶ to scan again."
         state.frozen && state.items.any { it.visible } -> "Tap a translation to read it larger, play it or explain it."
         state.items.isEmpty() && !state.frozen -> if (state.auto) "Point at a sign, menu or label." else "Point at text in ${state.from.englishName}."
         else -> null

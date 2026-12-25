@@ -24,6 +24,23 @@ class GeometryTest {
         assertEquals(20f, p.height, 0.01f)
     }
 
+    @Test fun cornersFromTheSensorOnlyGiveTheTilt() {
+        // Phone upright: the sensor's picture is turned a quarter, so a level sign's top edge
+        // reads as 90 degrees. The translation must still fill the screen box, level.
+        val level = Placement.around(listOf(SeenLine.tilted("前座請繫安全帶", 100f, 900f, 700f, 980f, 90f)))
+        assertEquals(0f, level.angle, 0.01f)
+        assertEquals(600f, level.width, 0.01f)
+        assertEquals(80f, level.height, 0.01f)
+        assertEquals(400f, level.cx, 0.01f)
+        assertEquals(940f, level.cy, 0.01f)
+        // A sign tilted 5 degrees, seen through the same quarter turn.
+        val tilted = Placement.around(listOf(SeenLine.tilted("Exit", 0f, 0f, 200f, 40f, 95f)))
+        assertEquals(5f, tilted.angle, 0.01f)
+        assertTrue(tilted.width in 180f..200f)
+        assertTrue(tilted.height in 15f..40f)
+        assertEquals(100f, tilted.cx, 0.01f)
+    }
+
     @Test fun aMenuIsTranslatedLineByLineAndAParagraphWhole() {
         val menu = SeenBlock(
             listOf(

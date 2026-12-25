@@ -335,12 +335,13 @@ private fun recognizerFor(script: OcrScript): TextRecognizer = TextRecognition.g
 /** ML Kit's reading as blocks of lines, each line with its four corners. */
 private fun blocksOf(text: MlText): List<SeenBlock> = text.textBlocks.mapNotNull { block ->
     val lines = block.lines.mapNotNull { line ->
-        val corners = line.cornerPoints
-        when {
-            corners != null && corners.size == 4 -> SeenLine(line.text, corners.flatMap { listOf(it.x.toFloat(), it.y.toFloat()) })
-            line.boundingBox != null -> line.boundingBox!!.let { SeenLine.box(line.text, it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
-            else -> null
-        }
+        // The box is in the screen's coordinates; the corners only give the tilt (see SeenLine.tilted).
+        val box = line.boundingBox ?: return@mapNotNull null
+        val corners = line.cornerPoints?.takeIf { it.size == 4 }?.flatMap { listOf(it.x.toFloat(), it.y.toFloat()) }
+        SeenLine.tilted(
+            line.text, box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(),
+            corners?.let { SeenLine.slope(it) } ?: 0f,
+        )
     }
     if (lines.isEmpty()) null else SeenBlock(lines)
 }
