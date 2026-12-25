@@ -296,6 +296,9 @@ fun LanguageMenu(
     container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
     textStyle: TextStyle = MaterialTheme.typography.labelLarge,
     verticalPadding: Dp = 6.dp,
+    languages: List<Language> = Language.entries,
+    otherNote: String = "swaps sides",
+    contentColor: Color = Color.Unspecified,
 ) {
     var open by remember { mutableStateOf(initiallyOpen) }
     Box(modifier) {
@@ -309,11 +312,12 @@ fun LanguageMenu(
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(accent))
             Spacer(Modifier.width(8.dp))
-            Text(selected.nativeName, style = textStyle, maxLines = 1)
+            Text(selected.nativeName, style = textStyle, maxLines = 1, color = contentColor)
             Icon(
                 Icons.Default.ArrowDropDown,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.4f),
+                tint = (if (contentColor == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else contentColor)
+                    .copy(alpha = if (enabled) 1f else 0.4f),
             )
         }
         DropdownMenu(
@@ -322,14 +326,14 @@ fun LanguageMenu(
             shape = MaterialTheme.shapes.large,
             containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
         ) {
-            Language.entries.forEach { lang ->
+            languages.forEach { lang ->
                 DropdownMenuItem(
                     text = {
                         Column {
                             Text(lang.nativeName, style = MaterialTheme.typography.bodyLarge)
                             val note = when (lang) {
                                 selected -> lang.englishName
-                                other -> "${lang.englishName} · swaps sides"
+                                other -> "${lang.englishName} · $otherNote"
                                 else -> lang.englishName
                             }
                             if (lang.nativeName != lang.englishName || lang == other) {
