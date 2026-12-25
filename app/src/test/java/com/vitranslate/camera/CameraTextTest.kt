@@ -54,23 +54,19 @@ class CameraDefaultsTest {
     private fun initial(near: Language, far: Language) =
         com.vitranslate.ui.camera.CameraTranslateViewModel.initialState(near, far)
 
-    @Test fun readsTheOtherPersonsLanguageIntoYours() {
+    @Test fun detectsByDefaultReadingTheOtherPersonsScriptIntoYours() {
         val s = initial(Language.ENGLISH, Language.MANDARIN_TAIWAN)
+        assertTrue(s.auto)
         assertEquals(Language.MANDARIN_TAIWAN, s.from)
         assertEquals(Language.ENGLISH, s.to)
+        assertEquals(OcrScript.CHINESE, s.script)
     }
 
-    @Test fun unreadableScriptFallsBackToYourLanguage() {
-        // ML Kit can't read Thai, so a Hindi speaker in Thailand reads Hindi into Thai by default.
+    @Test fun anUnreadableTripLanguageStillReadsLatinInAutoMode() {
         val s = initial(Language.HINDI, Language.THAI)
-        assertEquals(Language.HINDI, s.from)
-        assertEquals(Language.THAI, s.to)
-        assertTrue(s.canRead)
-    }
-
-    @Test fun englishWithArabicStillPicksSomethingReadable() {
-        val s = initial(Language.ENGLISH, Language.ARABIC)
-        assertTrue(s.canRead)
-        assertTrue(s.from != s.to)
+        assertEquals(OcrScript.LATIN, s.script)
+        assertFalse(s.needsOnline)
+        assertTrue(s.copy(auto = false).needsOnline)
+        assertNull(s.copy(auto = false).script)
     }
 }

@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ViTranslate</string>
+    <string name="translate_picture">Translate text</string>
 </resources>

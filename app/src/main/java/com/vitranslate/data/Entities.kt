@@ -68,3 +68,24 @@ data class ConversationSummary(
     val lastAt: Long? = null,
     val anyOnline: Boolean = false,
 )
+
+/**
+ * A picture translated with the camera and kept by its owner: the photo is a JPEG in the app's
+ * own storage at [imagePath]; [itemsJson] holds each piece of text, its translation and where it
+ * sits (see com.vitranslate.camera.ScanItem).
+ */
+@Entity(tableName = "scans")
+data class ScanEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val createdAt: Long,
+    /** Language code read, or "auto" when each piece was detected. */
+    val fromLanguage: String,
+    val toLanguage: String,
+    val imagePath: String,
+    val imageWidth: Int,
+    val imageHeight: Int,
+    /** The first translation, for the history list. */
+    val title: String,
+    val itemsJson: String,
+    @ColumnInfo(defaultValue = "0") val online: Boolean = false,
+)

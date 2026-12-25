@@ -59,7 +59,7 @@ test('rejects a connection without the right token', async () => {
 test('health check lists providers without needing the token', async () => {
   await withRelay({ mock: mockProvider() }, async (_url, port) => {
     const res = await fetch(`http://127.0.0.1:${port}/healthz`);
-    assert.deepEqual(await res.json(), { ok: true, protocol: 1, providers: ['mock'] });
+    assert.deepEqual(await res.json(), { ok: true, protocol: 1, providers: ['mock'], vision: false });
   });
 });
 
@@ -195,4 +195,94 @@ test('Sarvam provider refuses languages and directions it cannot do', async () =
   const p = sarvamProvider({ client: { speechToTextStreaming: {} } });
   await assert.rejects(p.open({ source: 'zh-TW', target: 'en' }), /does not take/);
   await assert.rejects(p.open({ source: 'hi', target: 'zh-TW' }), /English only/);
+});
+
+// --- Camera page: photo translation and explanations ---
+import { createVision, cleanBlocks, imagePrompt } from '../src/vision.js';
+
+function fakeAi(answer) {
+  const calls = [];
+  return {
+    calls,
+    models: {
+      async generateContent(params) {
+        calls.push(params);
+        if (answer instanceof Error) throw answer;
+        return { text: typeof answer === 'string' ? answer : JSON.stringify(answer) };
+      },
+    },
+  };
+}
+
+async function post(port, path, body, token = TOKEN) {
+  const res = await fetch(`http://127.0.0.1:${port}${path}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+async function withVisionRelay(ai, fn) {
+  const relay = createRelay({ token: TOKEN, providers: {}, vision: createVision({ ai }), log: quiet });
+  const port = await relay.listen(0);
+  try {
+    await fn(port);
+  } finally {
+    await relay.close();
+  }
+}
+
+test('reads a photo: sends the picture and prompt, returns cleaned blocks', async () => {
+  const ai = fakeAi({
+    blocks: [
+      { text: '出口', translation: 'Exit', language: 'zh-TW', box: [600, 400, 650, 300] },
+      { text: '', translation: 'x', language: 'en', box: [0, 0, 1, 1] },
+      { text: 'bad box', translation: 'x', language: 'en', box: [1, 2] },
+    ],
+  });
+  await withVisionRelay(ai, async (port) => {
+    const r = await post(port, '/v1/image', { image: 'AAAA', target: 'en', source: 'auto' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.blocks, [{ text: '出口', translation: 'Exit', language: 'zh-TW', box: [600, 300, 650, 400] }]);
+    const parts = ai.calls[0].contents[0].parts;
+    assert.equal(parts[0].inlineData.data, 'AAAA');
+    assert.match(parts[1].text, /into English/);
+    assert.equal(ai.calls[0].config.responseMimeType, 'application/json');
+  });
+});
+
+test('explains a dish in the target language', async () => {
+  const ai = fakeAi('Braised pork over rice. Contains soy and pork.');
+  await withVisionRelay(ai, async (port) => {
+    const r = await post(port, '/v1/explain', { text: '滷肉飯', source: 'zh-TW', target: 'en' });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.explanation, 'Braised pork over rice. Contains soy and pork.');
+    assert.match(ai.calls[0].contents[0].parts[0].text, /滷肉飯/);
+  });
+});
+
+test('photo routes need the token, a body and a vision service', async () => {
+  await withVisionRelay(fakeAi({ blocks: [] }), async (port) => {
+    assert.equal((await post(port, '/v1/image', { image: 'A', target: 'en' }, 'wrong-token-0123456789')).status, 401);
+    assert.equal((await post(port, '/v1/image', { target: 'en' })).status, 400);
+    assert.equal((await post(port, '/v1/explain', { text: '  ', target: 'en' })).status, 400);
+  });
+  await withVisionRelay(fakeAi(new Error('quota')), async (port) => {
+    const r = await post(port, '/v1/explain', { text: 'hi', target: 'en' });
+    assert.equal(r.status, 502);
+  });
+  const relay = createRelay({ token: TOKEN, providers: {}, log: quiet });
+  const port = await relay.listen(0);
+  try {
+    assert.equal((await post(port, '/v1/explain', { text: 'hi', target: 'en' })).status, 503);
+  } finally {
+    await relay.close();
+  }
+});
+
+test('cleanBlocks clamps boxes and the prompt names both languages', () => {
+  assert.deepEqual(cleanBlocks({ blocks: [{ text: 'a', translation: 'b', language: 'en', box: [-5, 10, 1200, 20] }] })[0].box, [0, 10, 1000, 20]);
+  assert.deepEqual(cleanBlocks(null), []);
+  assert.match(imagePrompt({ source: 'ja', target: 'hi' }), /Japanese.*Hindi/s);
 });

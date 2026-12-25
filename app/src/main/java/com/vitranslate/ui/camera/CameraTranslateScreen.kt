@@ -1,60 +1,41 @@
 package com.vitranslate.ui.camera
 
 import android.Manifest
-import android.content.ClipData
+import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import android.view.MotionEvent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ZoomState
 import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CameraAlt
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,33 +45,31 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
+import androidx.lifecycle.Observer
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
 import com.google.mlkit.common.MlKitException
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text as MlText
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
@@ -98,14 +77,23 @@ import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import com.vitranslate.camera.CameraText
+import com.vitranslate.camera.Fit
 import com.vitranslate.camera.OcrScript
-import com.vitranslate.core.Language
-import com.vitranslate.ui.components.LanguageMenu
+import com.vitranslate.camera.Placement
+import com.vitranslate.camera.SeenBlock
+import com.vitranslate.camera.SeenLine
+import com.vitranslate.camera.SignColors
+import com.vitranslate.ui.appContainer
 import com.vitranslate.ui.containerViewModel
-import com.vitranslate.ui.theme.LocalSpeakers
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 private const val TAG = "CameraTranslate"
 
@@ -113,7 +101,11 @@ private const val TAG = "CameraTranslate"
 fun CameraTranslateScreen(onBack: () -> Unit) {
     val vm = containerViewModel { CameraTranslateViewModel(it) }
     val state by vm.state.collectAsStateWithLifecycle()
+    val container = appContainer()
     val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
+
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
     }
@@ -122,52 +114,212 @@ fun CameraTranslateScreen(onBack: () -> Unit) {
         granted = it
         asked = true
     }
-    LaunchedEffect(Unit) { if (!granted) ask.launch(Manifest.permission.CAMERA) }
+    LaunchedEffect(Unit) { if (!granted && container.sharedImage.value == null) ask.launch(Manifest.permission.CAMERA) }
 
-    // The still picture shown while frozen, taken from the preview so the boxes still line up.
-    var still by remember { mutableStateOf<ImageBitmap?>(null) }
+    val controller = remember {
+        LifecycleCameraController(context).apply {
+            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
+            imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
+        }
+    }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
-    LaunchedEffect(state.frozen) {
-        still = if (state.frozen) previewView?.bitmap?.asImageBitmap() else null
-    }
-    BackHandler(enabled = state.selected != null || state.frozen) {
-        if (state.selected != null) vm.select(null) else vm.setFrozen(false)
+    var viewSize by remember { mutableStateOf(IntSize.Zero) }
+    // The still picture on screen (a held frame or a photo) and how it is drawn there.
+    var still by remember { mutableStateOf<Bitmap?>(null) }
+    var stillFit by remember { mutableStateOf(Fit.SAME) }
+    var zoom by remember { mutableStateOf(ZoomUi(1f, listOf(1f))) }
+    var focus by remember { mutableStateOf<Offset?>(null) }
+    var lastTouch by remember { mutableStateOf(Offset.Zero) }
+
+    DisposableEffect(lifecycle, controller) {
+        val zoomObserver = Observer<ZoomState> { z ->
+            zoom = ZoomUi(z.zoomRatio, listOf(1f, 2f, 5f).filter { it <= z.maxZoomRatio + 0.01f })
+        }
+        val focusObserver = Observer<Int> { s ->
+            focus = if (s == CameraController.TAP_TO_FOCUS_STARTED) lastTouch else null
+        }
+        controller.zoomState.observe(lifecycle, zoomObserver)
+        controller.tapToFocusState.observe(lifecycle, focusObserver)
+        onDispose {
+            controller.zoomState.removeObserver(zoomObserver)
+            controller.tapToFocusState.removeObserver(focusObserver)
+        }
     }
 
-    CameraTranslateContent(
-        state = state,
-        still = still,
+    fun sendOnline() {
+        val bmp = still ?: return
+        val fit = stillFit
+        scope.launch {
+            val jpeg = withContext(Dispatchers.Default) { jpegOf(bmp, 1600) }
+            vm.readOnline(jpeg) { b -> fit.toView(boxPlacement(b.box, bmp.width, bmp.height)) }
+        }
+    }
+
+    suspend fun readPhoto(bmp: Bitmap) {
+        val size = snapshotFlow { viewSize }.first { it != IntSize.Zero }
+        val fit = Fit.contain(bmp.width, bmp.height, size.width, size.height)
+        stillFit = fit
+        val s = vm.state.value
+        val script = s.script
+        if (script == null) {
+            if (s.onlineAvailable) sendOnline() else vm.photoFailed(CameraTranslateViewModel.cantReadNote(s))
+            return
+        }
+        runCatching { recognize(bmp, script) }
+            .onSuccess { blocks -> vm.showPhoto(blocks.map { it.through(fit) }) }
+            .onFailure {
+                Log.w(TAG, "photo reading failed", it)
+                vm.photoFailed("Couldn't read the photo. The text reader may still be downloading; try again in a moment.")
+            }
+    }
+
+    fun openPhoto(uri: Uri) {
+        vm.photoLoading()
+        scope.launch {
+            val bmp = withContext(Dispatchers.IO) { runCatching { decodePhoto(context, uri) }.getOrNull() }
+            if (bmp == null) {
+                vm.photoFailed("Couldn't open that picture.")
+                return@launch
+            }
+            still = bmp
+            readPhoto(bmp)
+        }
+    }
+
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) openPhoto(uri) }
+
+    // Pictures shared into the app from another one.
+    LaunchedEffect(Unit) {
+        container.sharedImage.collect { uri ->
+            if (uri != null) {
+                container.sharedImage.value = null
+                openPhoto(uri)
+            }
+        }
+    }
+
+    // Holding the live picture still: keep the frame the translations were placed on.
+    LaunchedEffect(state.frozen, state.photo) {
+        when {
+            !state.frozen -> still = null
+            !state.photo && still == null -> {
+                still = previewView?.bitmap
+                stillFit = Fit.SAME
+                if (state.needsOnline && state.onlineAvailable) sendOnline()
+            }
+        }
+    }
+
+    // A photo read with the wrong script reader is read again when the language changes.
+    var lastScript by remember { mutableStateOf(state.script) }
+    LaunchedEffect(state.script) {
+        if (state.script != lastScript) {
+            lastScript = state.script
+            val bmp = still
+            if (state.photo && bmp != null) readPhoto(bmp)
+        }
+    }
+
+    // The signs' own colours, read from the picture for each new piece of text.
+    val current by rememberUpdatedState(state)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(350)
+            val s = current
+            val need = s.items.filter { it.visible && it.colors == null && !it.untouched }
+            if (need.isEmpty()) continue
+            val (bmp, fit) = if (s.frozen) (still ?: continue) to stillFit else (previewView?.bitmap ?: continue) to Fit.SAME
+            val found = withContext(Dispatchers.Default) {
+                need.associate { item ->
+                    item.id to SignColors.estimate(bmp.width, bmp.height, fit.toImage(item.placement)) { x, y -> bmp[x, y] }
+                }
+            }
+            vm.setColors(found)
+        }
+    }
+
+    BackHandler(enabled = state.document || state.selectedId != null || state.frozen) {
+        when {
+            state.document -> { vm.stopReading(); vm.showDocument(false) }
+            state.selectedId != null -> vm.select(null)
+            else -> vm.setFrozen(false)
+        }
+    }
+
+    val actions = CameraActions(
         onBack = onBack,
+        onAuto = vm::setAuto,
         onFrom = vm::setFrom,
         onTo = vm::setTo,
         onSwap = vm::swap,
-        onFreeze = vm::toggleFreeze,
         onTorch = vm::toggleTorch,
+        onFreeze = vm::toggleFreeze,
         onSelect = vm::select,
         onSpeak = vm::speak,
+        onExplain = vm::explain,
         onRetry = vm::retry,
-        camera = {
-            if (granted) {
-                CameraPreview(
-                    from = state.from,
-                    torch = state.torch,
-                    onView = { previewView = it },
-                    onFrame = vm::onFrame,
-                    onReaderDownloading = vm::readerDownloading,
-                )
-            } else {
-                PermissionNeeded(
-                    deniedForGood = asked,
-                    onAsk = { ask.launch(Manifest.permission.CAMERA) },
-                    onSettings = {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
-                        )
-                    },
-                )
+        onDismissMessage = vm::dismissMessage,
+        onGallery = { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+        onDocument = vm::showDocument,
+        onReadAll = vm::readAll,
+        onStopReading = vm::stopReading,
+        onSave = {
+            if (still == null) {
+                still = previewView?.bitmap
+                stillFit = Fit.SAME
+                vm.setFrozen(true)
             }
+            still?.let { vm.save(it, stillFit) }
+        },
+        onOnline = {
+            if (still == null) {
+                still = previewView?.bitmap
+                stillFit = Fit.SAME
+                vm.setFrozen(true)
+            }
+            sendOnline()
+        },
+        onZoom = { controller.setZoomRatio(it) },
+        onShareText = { text ->
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+            context.startActivity(Intent.createChooser(send, "Share the translation"))
         },
     )
+
+    Box(Modifier.fillMaxSize().onSizeChanged { viewSize = it }) {
+        CameraTranslateContent(
+            state = state,
+            still = still?.asImageBitmap(),
+            actions = actions,
+            zoom = zoom.takeIf { granted },
+            focus = focus,
+            camera = {
+                if (state.photo) {
+                    // A photo is on screen; the camera stays off.
+                } else if (granted) {
+                    CameraPreview(
+                        controller = controller,
+                        script = state.script,
+                        torch = state.torch,
+                        onView = { previewView = it },
+                        onTouch = { lastTouch = it },
+                        onFrame = vm::onFrame,
+                        onReaderDownloading = vm::readerDownloading,
+                    )
+                } else {
+                    PermissionNeeded(
+                        deniedForGood = asked,
+                        onAsk = { ask.launch(Manifest.permission.CAMERA) },
+                        onSettings = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                            )
+                        },
+                    )
+                }
+            },
+        )
+    }
 }
 
 private fun recognizerFor(script: OcrScript): TextRecognizer = TextRecognition.getClient(
@@ -180,24 +332,86 @@ private fun recognizerFor(script: OcrScript): TextRecognizer = TextRecognition.g
     }
 )
 
+/** ML Kit's reading as blocks of lines, each line with its four corners. */
+private fun blocksOf(text: MlText): List<SeenBlock> = text.textBlocks.mapNotNull { block ->
+    val lines = block.lines.mapNotNull { line ->
+        val corners = line.cornerPoints
+        when {
+            corners != null && corners.size == 4 -> SeenLine(line.text, corners.flatMap { listOf(it.x.toFloat(), it.y.toFloat()) })
+            line.boundingBox != null -> line.boundingBox!!.let { SeenLine.box(line.text, it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
+            else -> null
+        }
+    }
+    if (lines.isEmpty()) null else SeenBlock(lines)
+}
+
+private fun SeenBlock.through(fit: Fit) = SeenBlock(
+    lines.map { l -> SeenLine(l.text, l.corners.mapIndexed { i, v -> if (i % 2 == 0) v * fit.scale + fit.dx else v * fit.scale + fit.dy }) }
+)
+
+private suspend fun recognize(bitmap: Bitmap, script: OcrScript): List<SeenBlock> {
+    val recognizer = recognizerFor(script)
+    try {
+        return suspendCancellableCoroutine { cont ->
+            recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                .addOnSuccessListener { if (cont.isActive) cont.resume(blocksOf(it)) }
+                .addOnFailureListener { if (cont.isActive) cont.resumeWithException(it) }
+        }
+    } finally {
+        recognizer.close()
+    }
+}
+
+/** Gemini's box ([ymin, xmin, ymax, xmax], 0 to 1000) in the picture's pixels. */
+private fun boxPlacement(box: List<Int>, w: Int, h: Int): Placement {
+    val y0 = box[0] / 1000f * h; val x0 = box[1] / 1000f * w
+    val y1 = box[2] / 1000f * h; val x1 = box[3] / 1000f * w
+    return Placement((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 0f)
+}
+
+private fun jpegOf(bitmap: Bitmap, maxSide: Int): ByteArray {
+    val k = minOf(1f, maxSide / maxOf(bitmap.width, bitmap.height).toFloat())
+    val b = if (k < 1f) bitmap.scale((bitmap.width * k).toInt(), (bitmap.height * k).toInt()) else bitmap
+    return ByteArrayOutputStream().use { out ->
+        b.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        out.toByteArray()
+    }
+}
+
+/** A photo, upright and at most 2048 pixels on its long side, in memory the colour reader can touch. */
+private fun decodePhoto(context: Context, uri: Uri): Bitmap {
+    val maxSide = 2048
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val k = minOf(1f, maxSide / maxOf(info.size.width, info.size.height).toFloat())
+            if (k < 1f) decoder.setTargetSize((info.size.width * k).toInt(), (info.size.height * k).toInt())
+        }
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri).use { BitmapFactory.decodeStream(it, null, bounds) }
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+    return context.contentResolver.openInputStream(uri).use {
+        BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+    } ?: error("unreadable picture")
+}
+
 /** The live camera, with ML Kit reading every frame in the preview's own coordinates. */
+@SuppressLint("ClickableViewAccessibility")
 @Composable
 private fun CameraPreview(
-    from: Language,
+    controller: LifecycleCameraController,
+    script: OcrScript?,
     torch: Boolean,
     onView: (PreviewView) -> Unit,
+    onTouch: (Offset) -> Unit,
     onFrame: (List<SeenBlock>) -> Unit,
     onReaderDownloading: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current
-    val controller = remember {
-        LifecycleCameraController(context).apply {
-            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
-            imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
-        }
-    }
-    val script = CameraText.scriptFor(from)
     DisposableEffect(lifecycle) {
         controller.bindToLifecycle(lifecycle)
         onDispose { controller.unbind() }
@@ -225,12 +439,7 @@ private fun CameraPreview(
                 }
                 onReaderDownloading(false)
                 val text = result.getValue(recognizer) ?: return@MlKitAnalyzer
-                onFrame(
-                    text.textBlocks.mapNotNull { block ->
-                        val box = block.boundingBox ?: return@mapNotNull null
-                        SeenBlock(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), block.lines.map { it.text })
-                    }
-                )
+                onFrame(blocksOf(text))
             },
         )
         onDispose {
@@ -243,220 +452,27 @@ private fun CameraPreview(
         factory = { ctx ->
             PreviewView(ctx).apply {
                 scaleType = PreviewView.ScaleType.FILL_CENTER
-                // TextureView, so the frozen frame can be copied from the view.
+                // TextureView, so the held frame and the signs' colours can be read from the view.
                 implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                 this.controller = controller
+                // Pinch to zoom and tap to focus come with the controller; note where the tap was for the focus ring.
+                setOnTouchListener { _, e ->
+                    if (e.action == MotionEvent.ACTION_DOWN) onTouch(Offset(e.x, e.y))
+                    false
+                }
                 onView(this)
             }
         },
     )
 }
 
-/**
- * The camera page without the camera, so screenshot tests can draw it: [camera] fills the
- * background, and the translated blocks sit over the text they came from.
- */
-@Composable
-fun CameraTranslateContent(
-    state: CameraState,
-    still: ImageBitmap?,
-    onBack: () -> Unit,
-    onFrom: (Language) -> Unit,
-    onTo: (Language) -> Unit,
-    onSwap: () -> Unit,
-    onFreeze: () -> Unit,
-    onTorch: () -> Unit,
-    onSelect: (OverlayBlock?) -> Unit,
-    onSpeak: (OverlayBlock) -> Unit,
-    onRetry: () -> Unit,
-    camera: @Composable BoxScope.() -> Unit,
-) {
-    val speakers = LocalSpeakers.current
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        camera()
-        if (still != null) {
-            Image(still, contentDescription = null, contentScale = ContentScale.FillBounds, modifier = Modifier.fillMaxSize())
-        }
-        state.blocks.forEach { block -> TranslatedBlock(block, selected = block.key == state.selected?.key) { onSelect(block) } }
-
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            // Top: back, the two languages, the torch.
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RoundIcon(Icons.AutoMirrored.Filled.ArrowBack, "Back", onClick = onBack)
-                Spacer(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    LanguageMenu(
-                        selected = state.from,
-                        other = state.to,
-                        accent = speakers.far.accent,
-                        enabled = true,
-                        onSelect = onFrom,
-                        languages = CameraText.readable,
-                        otherNote = "swaps",
-                        container = Color.Black.copy(alpha = 0.6f),
-                        contentColor = Color.White,
-                    )
-                    IconButton(onClick = onSwap, enabled = CameraText.scriptFor(state.to) != null) {
-                        Icon(Icons.Default.SwapHoriz, "Swap languages", tint = Color.White)
-                    }
-                    LanguageMenu(
-                        selected = state.to,
-                        other = state.from,
-                        accent = speakers.near.accent,
-                        enabled = true,
-                        onSelect = onTo,
-                        otherNote = "swaps",
-                        container = Color.Black.copy(alpha = 0.6f),
-                        contentColor = Color.White,
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                RoundIcon(
-                    if (state.torch) Icons.Default.FlashOn else Icons.Default.FlashOff,
-                    if (state.torch) "Turn the light off" else "Turn the light on",
-                    onClick = onTorch,
-                )
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            val selected = state.selected
-            if (selected != null) {
-                SelectedCard(selected, state.to, onSpeak = { onSpeak(selected) }, onClose = { onSelect(null) })
-            } else {
-                StatusLine(state, onRetry)
-                Spacer(Modifier.height(16.dp))
-                Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
-                    FilledIconButton(
-                        onClick = onFreeze,
-                        modifier = Modifier.size(72.dp),
-                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White, contentColor = Color.Black),
-                    ) {
-                        Icon(
-                            if (state.frozen) Icons.Default.PlayArrow else Icons.Default.Pause,
-                            if (state.frozen) "Back to the live camera" else "Hold this picture still",
-                            Modifier.size(32.dp),
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** One translation, drawn over the text it came from and sized to fit its box. */
-@Composable
-private fun TranslatedBlock(block: OverlayBlock, selected: Boolean, onClick: () -> Unit) {
-    val density = LocalDensity.current
-    val translated = block.translated ?: return
-    val pad = with(density) { 3.dp.toPx() }
-    val width = with(density) { (block.right - block.left + 2 * pad).toDp() }
-    val height = with(density) { (block.bottom - block.top + 2 * pad).toDp() }
-    Box(
-        Modifier
-            .offset { IntOffset((block.left - pad).roundToInt(), (block.top - pad).roundToInt()) }
-            .size(width, height)
-            .background(
-                // Opaque, so the original can't show through; the open block is highlighted.
-                if (selected) Color(0xFFFFE98A) else Color.White,
-                RoundedCornerShape(6.dp),
-            )
-            .clickable(onClickLabel = "Open this translation", onClick = onClick)
-            .semantics { contentDescription = translated }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        BasicText(
-            translated,
-            style = TextStyle(color = Color(0xFF14161C), fontWeight = FontWeight.Medium),
-            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 34.sp, stepSize = 1.sp),
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-@Composable
-private fun SelectedCard(block: OverlayBlock, to: Language, onSpeak: () -> Unit, onClose: () -> Unit) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().padding(12.dp),
-    ) {
-        Column(Modifier.padding(20.dp)) {
-            Text(block.original, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.height(10.dp))
-            Text(
-                block.translated ?: "Translating…",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FilledTonalButton(onClick = onSpeak, enabled = block.translated != null) {
-                    Icon(Icons.AutoMirrored.Filled.VolumeUp, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Play in ${to.englishName}")
-                }
-                IconButton(
-                    onClick = {
-                        val text = block.translated ?: return@IconButton
-                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Translation", text))) }
-                    },
-                    enabled = block.translated != null,
-                ) { Icon(Icons.Default.ContentCopy, "Copy the translation") }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = onClose) { Text("Close") }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusLine(state: CameraState, onRetry: () -> Unit) {
-    val text = state.message ?: when {
-        state.frozen -> "Tap any translation to read it larger or play it."
-        state.blocks.isEmpty() -> "Point at text in ${state.from.englishName}."
-        else -> null
-    } ?: return
-    Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
-        Surface(shape = CircleShape, color = Color.Black.copy(alpha = 0.6f), contentColor = Color.White) {
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.busy) {
-                    CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
-                    Spacer(Modifier.width(10.dp))
-                }
-                Text(text, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                if (state.message?.startsWith("Couldn't") == true) {
-                    TextButton(onClick = onRetry) { Text("Try again", color = Color.White) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
-    FilledIconButton(
-        onClick = onClick,
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.Black.copy(alpha = 0.55f), contentColor = Color.White),
-    ) { Icon(icon, description) }
-}
-
 @Composable
 private fun BoxScope.PermissionNeeded(deniedForGood: Boolean, onAsk: () -> Unit, onSettings: () -> Unit) {
-    Column(
-        Modifier.align(Alignment.Center).padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    Column(Modifier.align(Alignment.Center).padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(Icons.Default.CameraAlt, null, tint = Color.White, modifier = Modifier.size(48.dp))
         Spacer(Modifier.height(16.dp))
         Text(
-            "To translate signs, menus and labels, ViTranslate needs the camera. Text is read on the phone; pictures are never saved or sent.",
+            "To translate signs, menus and labels, ViTranslate needs the camera. Text is read on the phone; pictures are never saved or sent unless you ask. You can also translate a photo from the gallery.",
             color = Color.White,
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyLarge,

@@ -1,5 +1,9 @@
 package com.vitranslate.screenshots
 
+import androidx.compose.ui.graphics.toArgb
+
+import androidx.compose.ui.graphics.graphicsLayer
+
 import androidx.compose.ui.unit.sp
 
 import androidx.compose.ui.unit.dp
@@ -211,6 +215,10 @@ class ScreensTest {
                 ConversationSummary(4, now - 400_000_000, "hi", "en", 4, "नमस्ते, आप कैसे हैं?", now - 399_970_000),
             ),
             onOpen = {}, onBack = {}, now = now,
+            scans = listOf(
+                com.vitranslate.data.ScanEntity(1, now - 1_800_000, "auto", "en", "/none.jpg", 1, 1, "Beef noodle soup NT$120", "[]"),
+                com.vitranslate.data.ScanEntity(2, now - 95_000_000, "auto", "en", "/none.jpg", 1, 1, "No smoking. Violators will be fined", "[]", online = true),
+            ),
         )
     }
 
@@ -323,58 +331,97 @@ class ScreensTest {
         )
     }
 
-    /** A street at night with two shop signs, standing in for the camera picture. */
-    private data class Sign(val x: Int, val y: Int, val w: Int, val h: Int, val text: String, val color: Color, val sp: Int)
+    /** A street at night with shop signs and a menu board, standing in for the camera picture. */
+    private data class Sign(
+        val x: Int, val y: Int, val w: Int, val h: Int, val text: String, val bg: Color, val fg: Color, val sp: Int,
+        val angle: Float = 0f, val translation: String, val prices: List<String> = emptyList(),
+    )
 
     private val signs = listOf(
-        Sign(36, 150, 220, 70, "珍珠奶茶", Color(0xFF1E7A4C), 34),
-        Sign(90, 300, 260, 64, "營業時間 10:00-22:00", Color(0xFF7A2E1E), 20),
-        Sign(40, 430, 300, 96, "請勿吸菸 違者罰款", Color(0xFF243A7A), 28),
-        Sign(150, 600, 150, 54, "出口", Color(0xFF1E7A4C), 30),
+        Sign(30, 140, 230, 70, "珍珠奶茶", Color(0xFF1E7A4C), Color.White, 34, translation = "Bubble milk tea"),
+        Sign(150, 250, 220, 56, "營業時間 10:00-22:00", Color(0xFFF2C94C), Color(0xFF3A2A00), 17, angle = -6f, translation = "Open 10:00-22:00"),
+        Sign(40, 350, 320, 44, "牛肉麵 NT$120", Color(0xFF2B2B2B), Color(0xFFFFE9B0), 22, translation = "Beef noodle soup NT$120", prices = listOf("NT$120 ≈ ₹340")),
+        Sign(40, 400, 320, 44, "滷肉飯 NT$35", Color(0xFF2B2B2B), Color(0xFFFFE9B0), 22, translation = "Braised pork rice NT$35", prices = listOf("NT$35 ≈ ₹99")),
+        Sign(40, 500, 300, 90, "請勿吸菸 違者罰款", Color(0xFFB3261E), Color.White, 26, translation = "No smoking. Violators will be fined"),
+        Sign(230, 640, 120, 50, "EXIT 出口", Color(0xFF1E7A4C), Color.White, 22, translation = "EXIT Exit"),
     )
-    private val signTranslations = listOf("Bubble milk tea", "Opening hours 10:00-22:00", "No smoking. Violators will be fined", "Exit")
 
-    @Composable
-    private fun CameraShot(frozen: Boolean, selectedIndex: Int?, message: String? = null, busy: Boolean = false) {
-        val density = androidx.compose.ui.platform.LocalDensity.current.density
-        val blocks = signs.mapIndexed { i, sg ->
-            com.vitranslate.ui.camera.OverlayBlock(
-                key = "k$i", left = (sg.x + 8) * density, top = (sg.y + 8) * density,
-                right = (sg.x + sg.w - 8) * density, bottom = (sg.y + sg.h - 8) * density,
-                original = sg.text, translated = signTranslations[i],
-            )
-        }
-        val state = com.vitranslate.ui.camera.CameraState(
-            from = Language.MANDARIN_TAIWAN, to = Language.ENGLISH,
-            blocks = if (message != null) emptyList() else blocks, frozen = frozen,
-            selected = selectedIndex?.let { blocks[it] }, message = message, busy = busy,
-        )
-        com.vitranslate.ui.camera.CameraTranslateContent(
-            state = state, still = null, onBack = {}, onFrom = {}, onTo = {}, onSwap = {}, onFreeze = {},
-            onTorch = {}, onSelect = {}, onSpeak = {}, onRetry = {},
-            camera = {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B2F3A), Color(0xFF15171D)))
-                    )
-                ) {
-                    signs.forEach { sg ->
-                        Box(
-                            Modifier.offset(sg.x.dp, sg.y.dp).size(sg.w.dp, sg.h.dp)
-                                .background(sg.color, androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(sg.text, color = Color.White, fontSize = sg.sp.sp) }
-                    }
-                }
-            },
+    private fun cameraItems(density: Float) = signs.mapIndexed { i, sg ->
+        com.vitranslate.ui.camera.OverlayItem(
+            id = i.toLong(),
+            placement = com.vitranslate.camera.Placement(
+                (sg.x + sg.w / 2f) * density, (sg.y + sg.h / 2f) * density, (sg.w - 20) * density, (sg.h - 16) * density, sg.angle,
+            ),
+            original = sg.text,
+            source = Language.MANDARIN_TAIWAN,
+            translated = sg.translation,
+            colors = com.vitranslate.camera.SignColors(sg.bg.toArgb(), sg.fg.toArgb()),
+            prices = sg.prices,
         )
     }
 
-    @Test fun cameraLive() = shot("camera-live") { CameraShot(frozen = false, selectedIndex = null) }
+    @Composable
+    private fun StreetScene() {
+        Box(
+            Modifier.fillMaxSize().background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFF2B2F3A), Color(0xFF15171D)))
+            )
+        ) {
+            signs.forEach { sg ->
+                Box(
+                    Modifier.offset(sg.x.dp, sg.y.dp).size(sg.w.dp, sg.h.dp).graphicsLayer { rotationZ = sg.angle }
+                        .background(sg.bg, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { Text(sg.text, color = sg.fg, fontSize = sg.sp.sp) }
+            }
+        }
+    }
 
-    @Test fun cameraSelected() = shot("camera-selected") { CameraShot(frozen = true, selectedIndex = 2) }
+    @Composable
+    private fun CameraShot(
+        frozen: Boolean = false,
+        selected: Long? = null,
+        message: String? = null,
+        busy: Boolean = false,
+        document: Boolean = false,
+        explanation: String? = null,
+        saved: Boolean = false,
+    ) {
+        val density = androidx.compose.ui.platform.LocalDensity.current.density
+        val items = cameraItems(density)
+        val state = com.vitranslate.ui.camera.CameraState(
+            auto = true,
+            from = Language.MANDARIN_TAIWAN, to = Language.ENGLISH,
+            items = if (message != null) emptyList() else items, frozen = frozen || saved, photo = saved,
+            selectedId = selected, message = message, busy = busy, document = document,
+            onlineAvailable = true, onlineUsed = saved,
+            explanation = explanation?.let { com.vitranslate.ui.camera.Explanation(selected ?: 0, it) },
+            ratesNote = "Rates by ExchangeRate-API · Dec 24, 2026",
+        )
+        com.vitranslate.ui.camera.CameraTranslateContent(
+            state = state,
+            still = null,
+            actions = com.vitranslate.ui.camera.CameraActions(),
+            zoom = com.vitranslate.ui.camera.ZoomUi(1f, listOf(1f, 2f, 5f)),
+            saved = if (saved) com.vitranslate.ui.camera.SavedScanUi("Dec 24, 2026, 7:42 PM") {} else null,
+            camera = { StreetScene() },
+        )
+    }
+
+    @Test fun cameraLive() = shot("camera-live") { CameraShot() }
+
+    @Test fun cameraSelected() = shot("camera-selected") {
+        CameraShot(
+            frozen = true, selected = 2,
+            explanation = "Taiwanese beef noodle soup: braised beef shank in a rich soy and spice broth with wheat noodles. Contains beef, soy and gluten.",
+        )
+    }
+
+    @Test fun cameraDocument() = shot("camera-document") { CameraShot(frozen = true, document = true) }
+
+    @Test fun cameraSaved() = shot("camera-saved") { CameraShot(saved = true) }
 
     @Test fun cameraDownloading() = shot("camera-downloading") {
-        CameraShot(frozen = false, selectedIndex = null, message = "Getting the Mandarin (Taiwan) text reader…", busy = true)
+        CameraShot(message = "Getting the text reader for Chinese…", busy = true)
     }
 }

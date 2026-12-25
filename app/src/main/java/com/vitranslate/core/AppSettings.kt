@@ -32,6 +32,8 @@ data class Settings(
     val handsFree: Boolean = false,
     /** Size of the conversation captions, 1 = normal. */
     val captionScale: Float = 1f,
+    /** Camera: currency prices are converted into, e.g. "INR". Empty means the phone's own. */
+    val homeCurrency: String = "",
 ) {
     val relayConfigured: Boolean get() = relayUrl.isNotBlank() && relayToken.isNotBlank()
 }
@@ -71,6 +73,7 @@ class AppSettings(context: Context) {
             naturalEnglishVoice = prefs.getBoolean("naturalEnglishVoice", defaults.naturalEnglishVoice),
             handsFree = prefs.getBoolean("handsFree", defaults.handsFree),
             captionScale = prefs.getFloat("captionScale", defaults.captionScale),
+            homeCurrency = prefs.getString("homeCurrency", defaults.homeCurrency)!!,
         )
     }
 
@@ -89,5 +92,6 @@ class AppSettings(context: Context) {
         putBoolean("naturalEnglishVoice", s.naturalEnglishVoice)
         putBoolean("handsFree", s.handsFree)
         putFloat("captionScale", s.captionScale)
+        putString("homeCurrency", s.homeCurrency)
     }
 }

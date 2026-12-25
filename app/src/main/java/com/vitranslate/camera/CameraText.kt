@@ -23,8 +23,12 @@ object CameraText {
      * One block of text from its lines. Chinese and Japanese join without spaces; a word split
      * by a hyphen at a line end is joined back together.
      */
-    fun joinLines(lines: List<String>, language: Language): String {
-        val noSpaces = language == Language.MANDARIN_TAIWAN || language == Language.JAPANESE
+    fun joinLines(lines: List<String>, language: Language): String = joinLines(lines, noSpaces(language))
+
+    /** Chinese and Japanese are written without spaces between words. */
+    fun noSpaces(language: Language) = language == Language.MANDARIN_TAIWAN || language == Language.JAPANESE
+
+    fun joinLines(lines: List<String>, noSpaces: Boolean): String {
         val out = StringBuilder()
         lines.map { it.trim() }.filter { it.isNotEmpty() }.forEach { line ->
             when {

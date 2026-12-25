@@ -1,5 +1,18 @@
 package com.vitranslate.ui.settings
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import com.vitranslate.camera.Money
+import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.runtime.mutableIntStateOf
@@ -165,6 +178,9 @@ fun SettingsContent(
                         }
                     }
                 }
+                SectionCard("Camera", Icons.Default.PhotoCamera) {
+                    CurrencyRow(s) { code -> onChange { it.copy(homeCurrency = code) } }
+                }
                 }
                 SettingsTab.SPEECH -> {
                 SectionCard(
@@ -287,6 +303,49 @@ private fun LabeledSlider(
                 inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             ),
         )
+    }
+}
+
+/** The currency prices on signs and menus are converted into. */
+@Composable
+private fun CurrencyRow(s: Settings, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val phone = Money.home(LocalConfiguration.current.locales[0] ?: Locale.ENGLISH, s.pair.near)
+    val current = Money.of(s.homeCurrency)
+    Box {
+        Row(
+            Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { open = true }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Convert prices to", style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    "Prices the camera reads are also shown in this currency",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                (current ?: phone).let { "${it.code} ${it.symbol.trim()}" },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Icon(Icons.Default.ArrowDropDown, null)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text("Phone's currency (${phone.code})") },
+                leadingIcon = { if (current == null) Icon(Icons.Default.Check, null) else Spacer(Modifier.size(24.dp)) },
+                onClick = { open = false; onPick("") },
+            )
+            Money.entries.forEach { m ->
+                DropdownMenuItem(
+                    text = { Text("${m.englishName} (${m.code})") },
+                    leadingIcon = { if (current == m) Icon(Icons.Default.Check, null) else Spacer(Modifier.size(24.dp)) },
+                    onClick = { open = false; onPick(m.code) },
+                )
+            }
+        }
     }
 }
 
