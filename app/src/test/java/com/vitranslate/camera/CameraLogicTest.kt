@@ -10,9 +10,6 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.Locale
 
 class GeometryTest {
@@ -211,8 +208,6 @@ class VisionClientTest {
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = android.app.Application::class)
 class ScanItemTest {
     @Test fun roundTripsThroughJson() {
         val items = listOf(
