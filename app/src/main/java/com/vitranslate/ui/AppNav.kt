@@ -1,12 +1,16 @@
 package com.vitranslate.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.vitranslate.ui.camera.CameraTranslateScreen
+import com.vitranslate.ui.camera.ScanScreen
 import com.vitranslate.ui.conversation.ConversationScreen
 import com.vitranslate.ui.history.HistoryScreen
 import com.vitranslate.ui.history.TranscriptScreen
@@ -22,7 +26,9 @@ object Routes {
     const val SETTINGS = "settings"
     const val PHRASES = "phrases"
     const val CAMERA = "camera"
+    const val SCAN = "scan/{id}"
     fun transcript(id: Long) = "transcript/$id"
+    fun scan(id: Long) = "scan/$id"
 }
 
 @Composable
@@ -35,6 +41,13 @@ fun AppNav() {
     }
     val toSetup = {
         nav.navigate(Routes.SETUP) { popUpTo(0) { inclusive = true } }
+    }
+    // A picture shared from another app opens the camera page, which translates it. It needs no
+    // speech packs, so it doesn't wait for setup.
+    val container = appContainer()
+    val shared by container.sharedImage.collectAsState()
+    LaunchedEffect(shared) {
+        if (shared != null && nav.currentDestination?.route != Routes.CAMERA) nav.navigate(Routes.CAMERA) { launchSingleTop = true }
     }
     NavHost(navController = nav, startDestination = Routes.SETUP) {
         composable(Routes.SETUP) {
@@ -65,7 +78,14 @@ fun AppNav() {
             )
         }
         composable(Routes.HISTORY) {
-            HistoryScreen(onOpen = { nav.navigate(Routes.transcript(it)) }, onBack = { nav.popBackStack() })
+            HistoryScreen(
+                onOpen = { nav.navigate(Routes.transcript(it)) },
+                onOpenScan = { nav.navigate(Routes.scan(it)) },
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(Routes.SCAN, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
+            ScanScreen(id = it.arguments!!.getLong("id"), onBack = { nav.popBackStack() })
         }
         composable(Routes.TRANSCRIPT, arguments = listOf(navArgument("id") { type = NavType.LongType })) {
             TranscriptScreen(id = it.arguments!!.getLong("id"), onBack = { nav.popBackStack() })

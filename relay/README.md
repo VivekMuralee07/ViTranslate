@@ -56,6 +56,19 @@ WebSocket at `/v1/translate`, one turn at a time per connection.
 | relay → phone | binary: translated speech, 16-bit PCM, 24 kHz mono (Gemini only) |
 | relay → phone | `{"type":"done"}` or `{"type":"error","message":"…"}` |
 
+### Camera page (HTTP)
+
+Both need `Authorization: Bearer <RELAY_TOKEN>` and `GEMINI_API_KEY` on the relay (503 without it).
+The model is `gemini-flash-latest` unless `GEMINI_VISION_MODEL` says otherwise.
+
+| Request | Answer |
+|---|---|
+| `POST /v1/image` `{"image":"<base64 JPEG>","mimeType":"image/jpeg","source":"zh-TW" or "auto","target":"en"}` | `{"blocks":[{"text":"出口","translation":"Exit","language":"zh-TW","box":[ymin,xmin,ymax,xmax]}]}`, boxes 0–1000 across the picture |
+| `POST /v1/explain` `{"text":"滷肉飯","source":"zh-TW","target":"en"}` | `{"explanation":"…"}` |
+
+Errors are `{"error":"…"}` with 400, 401, 413 (over 8 MB), 502 or 503. Pictures and text are
+forwarded and dropped; logs carry timings only.
+
 The Gemini message shapes were checked against the `@google/genai` 3.12 SDK and Google's
 Live Translate quickstart. The Sarvam ones follow the `sarvamai` 1.1.23 SDK. Neither has been
 run against the live services yet: that needs real keys.

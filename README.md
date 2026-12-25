@@ -34,9 +34,9 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/conversation-hands-free-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) | ![](docs/screenshots/conversation-language-menu-light.png) |
 | ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/conversation-hands-free-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) | ![](docs/screenshots/conversation-language-menu-dark.png) |
 
-| Camera translation | Tapped translation | History search | Settings: Speech | Settings: Online | Settings: About |
+| Camera translation | Tapped translation and explanation | All text | Settings: Speech | Settings: Online | Settings: About |
 |---|---|---|---|---|---|
-| ![](docs/screenshots/camera-live-light.png) | ![](docs/screenshots/camera-selected-light.png) | ![](docs/screenshots/history-search-light.png) | ![](docs/screenshots/settings-speech-light.png) | ![](docs/screenshots/settings-online-light.png) | ![](docs/screenshots/settings-about-light.png) |
+| ![](docs/screenshots/camera-live-light.png) | ![](docs/screenshots/camera-selected-light.png) | ![](docs/screenshots/camera-document-light.png) | ![](docs/screenshots/settings-speech-light.png) | ![](docs/screenshots/settings-online-light.png) | ![](docs/screenshots/settings-about-light.png) |
 
 Tap the language name at the top of either half to pick that person's language from a drop-down list; picking the other person's language swaps the sides. The setup screen has the same picker. The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
 
@@ -98,9 +98,19 @@ While online, the phone still records the turn locally. If the relay fails or ta
 
 ## Camera translation
 
-The camera button in the toolbar opens the camera. Point it at a sign, menu or label and each block of text is replaced on screen by its translation, live, sized to fit where the text was. Tap the pause button to hold the picture still, then tap any translation to read it larger with the original above it, play it aloud or copy it. The top bar picks the language read and the language to translate into (by default the other person's language into yours), and has a torch for dark menus.
+The camera button in the toolbar opens the camera. Point it at a sign, menu or label and each piece of text is covered, live, by its translation.
 
-Everything runs on the phone: ML Kit text recognition reads Latin, Chinese, Devanagari, Japanese and Korean script, and the offline ML Kit translation models translate it. Each script's reader downloads once through Google Play services (a few MB). ML Kit can't read Arabic or Thai script yet, so those can be translated into but not read. Each block is translated once and remembered, so a steady picture costs nothing after the first moment. Pictures are never saved or sent.
+- **Looks like the sign.** Each translation takes the sign's own background and lettering colours, sits on the lines it replaces and follows tilted text. A menu or price list is translated line by line, so each item lands on its own line; a paragraph is translated whole.
+- **Steady.** Text is followed from frame to frame, so translations glide with the picture instead of jumping, and a word the reader misses for a frame doesn't flicker.
+- **Zoom and focus.** Pinch or tap 1×, 2× or 5× for small print; tap the picture to focus. The torch helps with dark menus.
+- **Detects the language.** "Auto" (the default) works out each piece's language: the script settles most, and ML Kit's language identifier tells Latin-script languages apart. Text already in your language is left as it is. Pick one language from the menu to read only that.
+- **Prices in your currency.** Prices it reads (NT$120, 120元, ¥980, €4,50, 9,000원, ฿60) also show in your currency, for example "≈ ₹340". Choose the currency in Settings → Chat → Camera (the phone's own by default). The day's rates come from ExchangeRate-API's free feed when the camera opens with a connection, and are kept on the phone, so conversion works offline.
+- **Photos and screenshots.** The gallery button translates a photo; any app's Share → ViTranslate does the same.
+- **All text.** The list button shows everything as a scrollable list of original and translation, with copy, share and "read all aloud".
+- **Save to history.** The bookmark button keeps the picture with its translations. History shows saved pictures above the conversations; open one to tap, play or list its text again, or delete it.
+- **Online, when you ask.** With online mode set up, the cloud button sends the held picture to your relay for Gemini to read and translate: better for menus, handwriting and stylised fonts, and the only way to read Arabic and Thai script. "Explain" on a tapped translation asks Gemini what a dish is (ingredients, taste, likely allergens) or what a notice means. Nothing is sent unless you tap.
+
+Offline, ML Kit text recognition reads Latin, Chinese, Devanagari, Japanese and Korean script, and the offline ML Kit models translate. Each script's reader downloads once through Google Play services (a few MB), and a missing translation model downloads when first needed. Each piece is translated once and remembered, so a steady picture costs nothing after the first moment.
 
 ## Phrase cards
 
@@ -120,7 +130,7 @@ The signing key and the CI secrets are described in [`signing/README.md`](signin
 
 ## Privacy
 
-Audio is processed in memory and dropped; only the text transcript is stored, on the phone. Camera frames are read on the phone and never saved or sent. Offline, the network is used only to download model packs and app updates. Online mode is opt-in per conversation, always shown by a banner, and goes only to the relay you deploy. There is no analytics.
+Audio is processed in memory and dropped; only the text transcript is stored, on the phone. Camera frames are read on the phone; a picture is saved only when you tap Save, and sent (to your relay) only when you tap the cloud or Explain button. Offline, the network is used only to download model packs and app updates. Online mode is opt-in per conversation, always shown by a banner, and goes only to the relay you deploy. There is no analytics.
 
 ## Building
 

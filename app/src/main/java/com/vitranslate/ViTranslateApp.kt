@@ -1,6 +1,10 @@
 package com.vitranslate
 
 import android.app.Application
+import android.net.Uri
+import com.vitranslate.camera.RatesRepository
+import com.vitranslate.online.VisionClient
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.vitranslate.core.AppSettings
 import com.vitranslate.core.DeviceProfile
 import com.vitranslate.online.RelayClient
@@ -35,6 +39,12 @@ class AppContainer(val app: Application) {
     val transcripts = TranscriptRepository(database.transcriptDao())
     val phrases = database.phraseDao()
     val updates = UpdateManager(app, settings)
+    /** Camera translation: pictures kept in history, exchange rates, and the relay's photo service. */
+    val scans = database.scanDao()
+    val rates = RatesRepository(app)
+    val vision = VisionClient()
+    /** A picture shared into the app from another one, waiting for the camera page to open it. */
+    val sharedImage = MutableStateFlow<Uri?>(null)
 
     init {
         appScope.launch { database.transcriptDao().deleteEmptyConversations() }

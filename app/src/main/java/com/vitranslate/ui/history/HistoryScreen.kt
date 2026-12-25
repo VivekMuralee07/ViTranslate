@@ -1,5 +1,18 @@
 package com.vitranslate.ui.history
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import com.vitranslate.data.ScanEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Search
@@ -79,19 +92,25 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Pictures kept from the camera, matching the search in their text. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val scans = query.flatMapLatest { q -> if (q.isBlank()) c.scans.all() else c.scans.search(q.trim()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     private val transcripts = c.transcripts
 
     suspend fun exportAll(): String = transcripts.exportAll()
 }
 
 @Composable
-fun HistoryScreen(onOpen: (Long) -> Unit, onBack: () -> Unit) {
+fun HistoryScreen(onOpen: (Long) -> Unit, onOpenScan: (Long) -> Unit, onBack: () -> Unit) {
     val vm = containerViewModel { HistoryViewModel(it) }
     val conversations by vm.conversations.collectAsStateWithLifecycle()
+    val scans by vm.scans.collectAsStateWithLifecycle()
     val query by vm.query.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    HistoryContent(conversations, onOpen, onBack, query = query, onQuery = { vm.query.value = it }, onExportAll = {
+    HistoryContent(conversations, onOpen, onBack, scans = scans, onOpenScan = onOpenScan, query = query, onQuery = { vm.query.value = it }, onExportAll = {
         scope.launch {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.exportAll())
             context.startActivity(Intent.createChooser(send, "Export all conversations"))
@@ -109,6 +128,8 @@ fun HistoryContent(
     onExportAll: () -> Unit = {},
     query: String = "",
     onQuery: (String) -> Unit = {},
+    scans: List<ScanEntity> = emptyList(),
+    onOpenScan: (Long) -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
@@ -116,7 +137,7 @@ fun HistoryContent(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             LargeTopAppBar(
-                title = { Text("Conversations") },
+                title = { Text("History") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     if (!conversations.isNullOrEmpty()) {
@@ -129,7 +150,7 @@ fun HistoryContent(
         },
     ) { padding ->
         val list = conversations
-        if (list != null && list.isEmpty() && query.isBlank()) {
+        if (list != null && list.isEmpty() && scans.isEmpty() && query.isBlank()) {
             EmptyHistory(Modifier.fillMaxSize().padding(padding))
             return@Scaffold
         }
@@ -140,7 +161,10 @@ fun HistoryContent(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "search") { SearchField(query, onQuery) }
-            if (list != null && list.isEmpty()) {
+            if (scans.isNotEmpty()) {
+                item(key = "scans") { ScanRow(scans, onOpenScan) }
+            }
+            if (list != null && list.isEmpty() && (query.isNotBlank() || scans.isEmpty())) {
                 item(key = "none") {
                     Text(
                         "No conversations mention “$query”.",
@@ -165,6 +189,51 @@ fun HistoryContent(
     }
 }
 
+/** Pictures kept from the camera, newest first, as a row of thumbnails. */
+@Composable
+private fun ScanRow(scans: List<ScanEntity>, onOpen: (Long) -> Unit) {
+    Column {
+        Text(
+            "From the camera",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 6.dp, bottom = 8.dp),
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(scans, key = { it.id }) { scan ->
+                Surface(
+                    onClick = { onOpen(scan.id) },
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                    modifier = Modifier.width(150.dp),
+                ) {
+                    Column {
+                        val thumb by produceState<ImageBitmap?>(null, scan.imagePath) {
+                            value = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    BitmapFactory.decodeFile(scan.imagePath, BitmapFactory.Options().apply { inSampleSize = 4 })?.asImageBitmap()
+                                }.getOrNull()
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(110.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                            thumb?.let { Image(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                ?: Icon(Icons.Default.PhotoCamera, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.Center))
+                        }
+                        Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                            Text(scan.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(scan.createdAt)),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun EmptyHistory(modifier: Modifier) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -177,7 +246,7 @@ private fun EmptyHistory(modifier: Modifier) {
         Spacer(Modifier.size(16.dp))
         Text("No conversations yet", style = MaterialTheme.typography.titleLarge)
         Text(
-            "Transcripts are saved here, on this phone only.",
+            "Transcripts and pictures you keep from the camera are saved here, on this phone only.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -191,7 +260,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
     TextField(
         value = query,
         onValueChange = onQuery,
-        placeholder = { Text("Search conversations") },
+        placeholder = { Text("Search history") },
         leadingIcon = { Icon(Icons.Default.Search, null) },
         trailingIcon = {
             if (query.isNotEmpty()) IconButton(onClick = { onQuery("") }) { Icon(Icons.Default.Close, "Clear search") }

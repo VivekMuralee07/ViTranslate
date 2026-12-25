@@ -157,6 +157,7 @@ dependencies {
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
     implementation(libs.androidx.camera.mlkit.vision)
+    implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.text.latin)
     implementation(libs.mlkit.text.chinese)
     implementation(libs.mlkit.text.devanagari)
