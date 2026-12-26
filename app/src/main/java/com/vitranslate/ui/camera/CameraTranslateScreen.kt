@@ -83,6 +83,7 @@ import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
 import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.vitranslate.camera.Cells
 import com.vitranslate.camera.Fit
 import com.vitranslate.camera.OcrScript
 import com.vitranslate.camera.Placement
@@ -364,14 +365,23 @@ private fun recognizerFor(script: OcrScript): TextRecognizer = TextRecognition.g
 
 /** ML Kit's reading as blocks of lines, each line with its four corners. */
 private fun blocksOf(text: MlText): List<SeenBlock> = text.textBlocks.mapNotNull { block ->
-    val lines = block.lines.mapNotNull { line ->
+    val lines = block.lines.flatMap { line ->
         // The box is in the screen's coordinates; the corners only give the tilt (see SeenLine.tilted).
-        val box = line.boundingBox ?: return@mapNotNull null
+        val box = line.boundingBox ?: return@flatMap emptyList()
         val corners = line.cornerPoints?.takeIf { it.size == 4 }?.flatMap { listOf(it.x.toFloat(), it.y.toFloat()) }
-        SeenLine.tilted(
-            line.text, box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(),
-            corners?.let { SeenLine.slope(it) } ?: 0f,
-        )
+        val angle = corners?.let { SeenLine.slope(it) } ?: 0f
+        val words = line.elements.mapNotNull { e ->
+            e.boundingBox?.let { b -> Cells.Word(e.text, b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat()) }
+        }
+        val cells = if (words.size == line.elements.size && words.isNotEmpty()) Cells.split(words) else emptyList()
+        if (cells.size <= 1) {
+            listOf(SeenLine.tilted(line.text, box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat(), angle))
+        } else {
+            // Each cell of a table row becomes a line of its own.
+            cells.map { cell ->
+                SeenLine.tilted(Cells.join(cell), cell.minOf { it.left }, cell.minOf { it.top }, cell.maxOf { it.right }, cell.maxOf { it.bottom }, angle)
+            }
+        }
     }
     if (lines.isEmpty()) null else SeenBlock(lines)
 }

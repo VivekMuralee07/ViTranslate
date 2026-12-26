@@ -272,3 +272,36 @@ class SignGlossaryTest {
         assertEquals(0f, fit.dy, 0.01f)
     }
 }
+
+class TableTest {
+    private fun w(t: String, l: Float, r: Float) = Cells.Word(t, l, 0f, r, 20f)
+
+    @Test fun aRowAcrossColumnsIsSplitIntoCells() {
+        val row = listOf(w("瑞芳", 0f, 40f), w("06:13", 80f, 130f), w("06:26", 160f, 210f), w("猴", 260f, 280f), w("硐", 281f, 300f))
+        val cells = Cells.split(row)
+        assertEquals(listOf("瑞芳", "06:13", "06:26", "猴硐"), cells.map { Cells.join(it) })
+        // Words of one phrase stay together.
+        assertEquals(1, Cells.split(listOf(w("Next", 0f, 40f), w("train", 46f, 90f))).size)
+        assertEquals("Next train", Cells.join(listOf(w("Next", 0f, 40f), w("train", 46f, 90f))))
+        // A spaced-out heading stays one piece.
+        assertEquals(1, Cells.split(listOf(w("出", 0f, 20f), w("口", 60f, 80f))).size)
+    }
+
+    @Test fun tableRowsAreNotTakenForAParagraph() {
+        val rows = SeenBlock(
+            listOf(
+                SeenLine.box("平溪線 區間車 時刻表 八堵 瑞芳", 0f, 0f, 300f, 20f),
+                SeenLine.box("05:07 05:14 05:20", 0f, 24f, 300f, 44f),
+            )
+        )
+        assertEquals(2, Layout.pieces(rows, joinNoSpaces = true).size)
+    }
+
+    @Test fun routesAndListsOfStations() {
+        val zh = com.vitranslate.core.Language.MANDARIN_TAIWAN
+        val en = com.vitranslate.core.Language.ENGLISH
+        assertEquals("Badouzi–Jingtong", SignGlossary.lookup("八斗子一菁桐", zh, en))
+        assertEquals("Pingxi / Shen'ao Line", SignGlossary.lookup("平溪/深澳線", zh, en))
+        assertEquals("Houtong, Badouzi", SignGlossary.lookup("猴硐、八斗子", zh, en))
+    }
+}
