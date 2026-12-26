@@ -104,6 +104,28 @@ object SignGlossary {
     /** "深澳線" is in the list; "深澳" with a 線 taken off a shared ending ("平溪/深澳線") also reads as a line. */
     private fun lineName(text: String): String? = name(text) ?: name(text.removeSuffix("線"))?.let { "$it Line" }
 
+    private val listSeparators = Regex("[、，,/／]")
+    private val routeSeparators = Regex("[一—–\\-~～→]")
+
+    /** "A、B" as "A, B", "A一B" as "A–B", when every part is a known name. */
+    private fun names(text: String): String? {
+        val list = text.split(listSeparators).map { it.trim() }.filter { it.isNotEmpty() }
+        if (list.size >= 2) {
+            val parts = list.map { routeName(it) ?: lineName(it) ?: return null }
+            return parts.joinToString(if (text.contains('/') || text.contains('／')) " / " else ", ")
+        }
+        return routeName(text)?.takeIf { routeSeparators.containsMatchIn(text) }
+    }
+
+    private fun routeName(text: String): String? {
+        val parts = text.split(routeSeparators).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size < 2) return name(text)
+        return parts.map { name(it) ?: return null }.joinToString("–")
+    }
+
+    /** "深澳線" is in the list; "深澳" with a 線 taken off a shared ending ("平溪/深澳線") also reads as a line. */
+    private fun lineName(text: String): String? = name(text) ?: name(text.removeSuffix("線"))?.let { "$it Line" }
+
     /** A ready answer for [text], or null to use the translator. */
     fun lookup(text: String, source: Language, target: Language): String? {
         if (target != Language.ENGLISH) return null
