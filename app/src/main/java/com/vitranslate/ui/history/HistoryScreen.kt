@@ -56,6 +56,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -103,7 +105,8 @@ class HistoryViewModel(c: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun HistoryScreen(onOpen: (Long) -> Unit, onOpenScan: (Long) -> Unit, onBack: () -> Unit) {
+/** [onBack] null: shown as a tab of the home, without its own back arrow. */
+fun HistoryScreen(onOpen: (Long) -> Unit, onOpenScan: (Long) -> Unit, onBack: (() -> Unit)?) {
     val vm = containerViewModel { HistoryViewModel(it) }
     val conversations by vm.conversations.collectAsStateWithLifecycle()
     val scans by vm.scans.collectAsStateWithLifecycle()
@@ -123,7 +126,7 @@ fun HistoryScreen(onOpen: (Long) -> Unit, onOpenScan: (Long) -> Unit, onBack: ()
 fun HistoryContent(
     conversations: List<ConversationSummary>?,
     onOpen: (Long) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     now: Long = System.currentTimeMillis(),
     onExportAll: () -> Unit = {},
     query: String = "",
@@ -132,13 +135,17 @@ fun HistoryContent(
     onOpenScan: (Long) -> Unit = {},
 ) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    // As a tab the home already keeps clear of the status and navigation bars.
+    val insets = if (onBack == null) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = insets,
         topBar = {
             LargeTopAppBar(
                 title = { Text("History") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                windowInsets = if (onBack == null) WindowInsets(0) else TopAppBarDefaults.windowInsets,
                 actions = {
                     if (!conversations.isNullOrEmpty()) {
                         IconButton(onClick = onExportAll) { Icon(Icons.Default.IosShare, "Export all conversations") }

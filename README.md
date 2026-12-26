@@ -34,9 +34,9 @@ It follows the build plan *Live conversation translator: build plan*. This repos
 | ![](docs/screenshots/conversation-online-light.png) | ![](docs/screenshots/conversation-hands-free-light.png) | ![](docs/screenshots/phrases-light.png) | ![](docs/screenshots/phrases-shown-light.png) | ![](docs/screenshots/conversation-language-menu-light.png) |
 | ![](docs/screenshots/conversation-online-dark.png) | ![](docs/screenshots/conversation-hands-free-dark.png) | ![](docs/screenshots/phrases-dark.png) | ![](docs/screenshots/phrases-shown-dark.png) | ![](docs/screenshots/conversation-language-menu-dark.png) |
 
-| Camera translation | Tapped translation and explanation | All text | Settings: Speech | Settings: Online | Settings: About |
-|---|---|---|---|---|---|
-| ![](docs/screenshots/camera-live-light.png) | ![](docs/screenshots/camera-selected-light.png) | ![](docs/screenshots/camera-document-light.png) | ![](docs/screenshots/settings-speech-light.png) | ![](docs/screenshots/settings-online-light.png) | ![](docs/screenshots/settings-about-light.png) |
+| Home | Text translation | Camera translation | Tapped translation and explanation | All text | Settings: Speech | Settings: Online | Settings: About |
+|---|---|---|---|---|---|---|---|
+| ![](docs/screenshots/home-recent-light.png) | ![](docs/screenshots/home-translated-light.png) | ![](docs/screenshots/camera-live-light.png) | ![](docs/screenshots/camera-selected-light.png) | ![](docs/screenshots/camera-document-light.png) | ![](docs/screenshots/settings-speech-light.png) | ![](docs/screenshots/settings-online-light.png) | ![](docs/screenshots/settings-about-light.png) |
 
 Tap the language name at the top of either half to pick that person's language from a drop-down list; picking the other person's language swaps the sides. The setup screen has the same picker. The phone lies flat between two people. You get the bottom half in blue; the other person reads the top half, turned to face them, in coral. Their translations appear large on your side, and your own words appear small.
 
@@ -95,6 +95,12 @@ While online, the phone still records the turn locally. If the relay fails or ta
 
 * **Natural English voice**: Kokoro (sherpa-onnx, int8, ~130 MB download) speaks English translations. It is offered on mid and high tier phones only. Kokoro skips words it has no pronunciation for, so the app spells numbers out and falls back to the system voice for any sentence with an unknown word (names, for example). Hindi and Mandarin stay on the system voices: Kokoro's Hindi needs a lexicon sherpa-onnx doesn't ship, and its Mandarin voices are weak.
 * **Phone tier** (Settings shows it): low is under 3.5 GB RAM or fewer than 6 cores; high is 7 GB and 8 cores or more. Low tier phones get Whisper tiny for Spanish, French, German and Italian by default, and no Kokoro; high tier phones run the recogniser on 4 threads. After three slow turns in a row (over 2.5 s), the app suggests a smaller model once.
+
+## Home and text translation
+
+The app opens on the Text page. Two big language buttons sit at the top with a swap arrow between them; under them is a large "Translate anything" card. Type, paste or tap the microphone (the phone's own speech input) and the translation appears below as you type, in a blue card with listen, copy, share, full screen and save-as-phrase-card buttons. Everything is translated on the phone. Finished translations are kept in a Recent list under the card; tap one to bring it back.
+
+A rounded bar at the bottom switches between Text, Conversation (the face-to-face split screen), Camera and History. The menu at the top left holds phrase cards, history and settings.
 
 ## Camera translation
 

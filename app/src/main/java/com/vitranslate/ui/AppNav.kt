@@ -4,6 +4,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import com.vitranslate.ui.home.HomeContent
+import com.vitranslate.ui.home.HomeTab
+import com.vitranslate.ui.text.TextTranslatePage
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -19,6 +25,7 @@ import com.vitranslate.ui.settings.SettingsScreen
 import com.vitranslate.ui.setup.SetupScreen
 
 object Routes {
+    const val HOME = "home"
     const val SETUP = "setup"
     const val CONVERSATION = "conversation"
     const val HISTORY = "history"
@@ -39,9 +46,11 @@ fun AppNav() {
     val toConversation = {
         nav.navigate(Routes.CONVERSATION) { popUpTo(Routes.SETUP) { inclusive = true } }
     }
+    // Setup (and the conversation it opens) always sits straight on top of the home.
     val toSetup = {
-        nav.navigate(Routes.SETUP) { popUpTo(0) { inclusive = true } }
+        nav.navigate(Routes.SETUP) { popUpTo(Routes.HOME) }
     }
+    var tab by rememberSaveable { mutableStateOf(HomeTab.TEXT) }
     // A picture shared from another app opens the camera page, which translates it. It needs no
     // speech packs, so it doesn't wait for setup.
     val container = appContainer()
@@ -49,7 +58,29 @@ fun AppNav() {
     LaunchedEffect(shared) {
         if (shared != null && nav.currentDestination?.route != Routes.CAMERA) nav.navigate(Routes.CAMERA) { launchSingleTop = true }
     }
-    NavHost(navController = nav, startDestination = Routes.SETUP) {
+    NavHost(navController = nav, startDestination = Routes.HOME) {
+        composable(Routes.HOME) {
+            HomeContent(
+                tab = tab,
+                onTab = { t ->
+                    when (t) {
+                        HomeTab.CONVERSATION -> toSetup()
+                        HomeTab.CAMERA -> nav.navigate(Routes.CAMERA) { launchSingleTop = true }
+                        else -> tab = t
+                    }
+                },
+                onPhrases = { nav.navigate(Routes.PHRASES) },
+                onSettings = { nav.navigate(Routes.SETTINGS) },
+                text = { m -> TextTranslatePage(m) },
+                history = { m ->
+                    HistoryScreen(
+                        onOpen = { nav.navigate(Routes.transcript(it)) },
+                        onOpenScan = { nav.navigate(Routes.scan(it)) },
+                        onBack = null,
+                    )
+                },
+            )
+        }
         composable(Routes.SETUP) {
             val container = appContainer()
             SetupScreen(
@@ -97,7 +128,10 @@ fun AppNav() {
             CameraTranslateScreen(onBack = { nav.popBackStack() })
         }
         composable(Routes.SETTINGS) {
-            SettingsScreen(onDone = toSetup)
+            // Back to a conversation goes through setup, in case a speech model changed.
+            SettingsScreen(onDone = {
+                if (nav.previousBackStackEntry?.destination?.route == Routes.CONVERSATION) toSetup() else nav.popBackStack()
+            })
         }
     }
 }
