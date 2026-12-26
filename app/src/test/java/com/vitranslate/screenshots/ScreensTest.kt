@@ -475,4 +475,47 @@ class ScreensTest {
     @Test fun homeHistory() = shot("home-history") {
         HomeShot(tab = com.vitranslate.ui.home.HomeTab.HISTORY, text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second))
     }
+
+    // A timetable: small cells, each station name translated on its own, the times left alone.
+    private val stations = listOf("八堵" to "Badu", "暖暖" to "Nuannuan", "瑞芳" to "Ruifang", "猴硐" to "Houtong", "三貂嶺" to "Sandiaoling", "十分" to "Shifen", "平溪" to "Pingxi", "菁桐" to "Jingtong")
+    private val rows = listOf("八斗子一菁桐" to "Badouzi–Jingtong", "瑞芳一菁桐" to "Ruifang–Jingtong", "八堵一菁桐" to "Badu–Jingtong", "區間車" to "Local train")
+
+    @Composable
+    private fun TimetableScene() {
+        Box(Modifier.fillMaxSize().background(Color(0xFFF3D3EC))) {
+            Text("平溪/深澳線 區間車時刻表", Modifier.offset(16.dp, 110.dp), fontSize = 13.sp, color = Color(0xFF222222))
+            stations.forEachIndexed { c, (zh, _) ->
+                Text(zh, Modifier.offset((96 + c * 37).dp, 140.dp), fontSize = 9.sp, color = Color(0xFF222222))
+            }
+            for (r in 0 until 12) {
+                val (zh, _) = rows[r % rows.size]
+                Text(zh, Modifier.offset(12.dp, (162 + r * 22).dp), fontSize = 9.sp, color = Color(0xFF222222))
+                for (c in stations.indices) {
+                    Text("%02d:%02d".format(6 + r, (c * 7) % 60), Modifier.offset((96 + c * 37).dp, (162 + r * 22).dp), fontSize = 9.sp, color = Color(0xFF222222))
+                }
+            }
+        }
+    }
+
+    @Test fun cameraTimetable() = shot("camera-timetable") {
+        val d = androidx.compose.ui.platform.LocalDensity.current.density
+        val bg = com.vitranslate.camera.SignColors(Color(0xFFF3D3EC).toArgb(), Color(0xFF222222).toArgb())
+        var id = 0L
+        val items = buildList {
+            add(com.vitranslate.ui.camera.OverlayItem(id++, com.vitranslate.camera.Placement((16 + 80) * d, 118 * d, 160 * d, 16 * d, 0f), "平溪/深澳線 區間車時刻表", Language.MANDARIN_TAIWAN, "Pingxi / Shen'ao Line local train timetable", colors = bg))
+            stations.forEachIndexed { c, (zh, en) ->
+                add(com.vitranslate.ui.camera.OverlayItem(id++, com.vitranslate.camera.Placement((96 + c * 37 + 11) * d, 147 * d, (zh.length * 9 + 2) * d, 12 * d, 0f), zh, Language.MANDARIN_TAIWAN, en, colors = bg))
+            }
+            for (r in 0 until 12) {
+                val (zh, en) = rows[r % rows.size]
+                add(com.vitranslate.ui.camera.OverlayItem(id++, com.vitranslate.camera.Placement((12 + zh.length * 4.5f) * d, (169 + r * 22) * d, (zh.length * 9) * d, 12 * d, 0f), zh, Language.MANDARIN_TAIWAN, en, colors = bg))
+            }
+        }
+        com.vitranslate.ui.camera.CameraTranslateContent(
+            state = com.vitranslate.ui.camera.CameraState(auto = true, from = Language.MANDARIN_TAIWAN, to = Language.ENGLISH, items = items, frozen = true, held = true),
+            still = null,
+            actions = com.vitranslate.ui.camera.CameraActions(),
+            camera = { TimetableScene() },
+        )
+    }
 }

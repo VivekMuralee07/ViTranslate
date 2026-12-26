@@ -130,12 +130,29 @@ object Layout {
     fun pieces(block: SeenBlock, joinNoSpaces: Boolean): List<TextPiece> {
         val lines = block.lines.filter { it.text.isNotBlank() }
         if (lines.isEmpty()) return emptyList()
-        return if (lines.size > 1 && looksLikeList(lines.map { it.text }, joinNoSpaces)) {
-            lines.map { TextPiece(it.text.trim(), Placement.around(listOf(it)), listOf(it.text.trim())) }
-        } else {
+        return if (lines.size > 1 && looksLikeProse(lines, joinNoSpaces)) {
             val texts = lines.map { it.text.trim() }
             TextPiece(CameraText.joinLines(texts, joinNoSpaces), Placement.around(lines), texts).let(::listOf)
+        } else {
+            lines.map { TextPiece(it.text.trim(), Placement.around(listOf(it)), listOf(it.text.trim())) }
         }
+    }
+
+    /**
+     * Running text: every line but the last is long and about as wide as the widest, as when a
+     * sentence wraps. Anything else (table cells, menus, labels, headings) is translated line by line.
+     */
+    fun looksLikeProse(lines: List<SeenLine>, noSpaces: Boolean): Boolean {
+        if (lines.size < 2) return false
+        val texts = lines.map { it.text.trim() }
+        if (looksLikeList(texts, noSpaces)) return false
+        val widths = lines.map { Placement.around(listOf(it)).width }
+        val widest = widths.max()
+        val minLength = if (noSpaces) 10 else 20
+        // Mostly numbers (times, prices) or, in Chinese and Japanese, words with gaps between them: a table.
+        val tableLike = texts.any { t -> t.count(Char::isDigit) * 3 >= t.length || (noSpaces && t.count { it == ' ' } >= 2) }
+        if (tableLike) return false
+        return lines.indices.toList().dropLast(1).all { i -> texts[i].length >= minLength && widths[i] >= widest * 0.75f }
     }
 
     /** Lines that each stand alone: most carry a number (prices), or all are short and none runs on into the next. */
@@ -175,5 +192,44 @@ data class Fit(val scale: Float, val dx: Float, val dy: Float) {
             val s = maxOf(viewW.toFloat() / imageW, viewH.toFloat() / imageH)
             return Fit(s, (viewW - imageW * s) / 2, (viewH - imageH * s) / 2)
         }
+    }
+}
+
+/**
+ * Splits a line the reader saw at the gaps between its words. On a timetable or a board one
+ * "line" often runs across several columns ("瑞芳 06:13 06:26 猴硐"); each cell is read and
+ * translated on its own, as a person reads the table.
+ */
+object Cells {
+    data class Word(val text: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
+
+    /** Groups of words with no gap wider than [gapFactor] times the line's height between them. */
+    fun split(words: List<Word>, gapFactor: Float = 0.9f): List<List<Word>> {
+        if (words.size < 2) return listOf(words)
+        val sorted = words.sortedBy { it.left }
+        val height = sorted.map { it.bottom - it.top }.sorted()[sorted.size / 2].coerceAtLeast(1f)
+        val groups = mutableListOf(mutableListOf(sorted.first()))
+        for (w in sorted.drop(1)) {
+            val prev = groups.last().last()
+            if (w.left - prev.right > height * gapFactor) groups += mutableListOf(w) else groups.last() += w
+        }
+        // A heading spaced out letter by letter ("出　口") stays one piece.
+        if (groups.size > 1 && groups.all { it.size == 1 && it[0].text.trim().length == 1 }) return listOf(sorted)
+        return groups
+    }
+
+    /** The words of one cell as text: no spaces between Chinese, Japanese or Korean characters. */
+    fun join(words: List<Word>): String = buildString {
+        for (w in words) {
+            val t = w.text.trim()
+            if (t.isEmpty()) continue
+            if (isNotEmpty() && !(isWide(last()) && isWide(t.first()))) append(' ')
+            append(t)
+        }
+    }
+
+    private fun isWide(c: Char): Boolean = when (Character.UnicodeScript.of(c.code)) {
+        Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA, Character.UnicodeScript.HANGUL -> true
+        else -> c in '\u3000'..'\u303F' || c in '\uFF00'..'\uFFEF'
     }
 }

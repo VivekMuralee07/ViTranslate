@@ -46,13 +46,33 @@ object SignGlossary {
         Regex("^(\\d+|[A-Z0-9]+)\\s*月台$") to { m -> "Platform ${m.groupValues[1]}" },
         Regex("^第\\s*(\\d+)\\s*月台$") to { m -> "Platform ${m.groupValues[1]}" },
         Regex("^(.+)站$") to { m -> name(m.groupValues[1])?.let { "$it Station" } },
-        Regex("^(.+)[、，,](.+)$") to { m ->
-            val a = name(m.groupValues[1]); val b = name(m.groupValues[2])
-            if (a != null && b != null) "$a, $b" else null
-        },
+        // Lists and routes of names: 猴硐、八斗子 / 八斗子一菁桐 (the reader takes a dash for 一) / 平溪/深澳線.
+        Regex("^.+$") to { m -> names(m.value) },
     )
 
     private fun name(text: String): String? = zhToEn[text.trim()]
+
+    private val listSeparators = Regex("[、，,/／]")
+    private val routeSeparators = Regex("[一—–\\-~～→]")
+
+    /** "A、B" as "A, B", "A一B" as "A–B", when every part is a known name. */
+    private fun names(text: String): String? {
+        val list = text.split(listSeparators).map { it.trim() }.filter { it.isNotEmpty() }
+        if (list.size >= 2) {
+            val parts = list.map { routeName(it) ?: lineName(it) ?: return null }
+            return parts.joinToString(if (text.contains('/') || text.contains('／')) " / " else ", ")
+        }
+        return routeName(text)?.takeIf { routeSeparators.containsMatchIn(text) }
+    }
+
+    private fun routeName(text: String): String? {
+        val parts = text.split(routeSeparators).map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size < 2) return name(text)
+        return parts.map { name(it) ?: return null }.joinToString("–")
+    }
+
+    /** "深澳線" is in the list; "深澳" with a 線 taken off a shared ending ("平溪/深澳線") also reads as a line. */
+    private fun lineName(text: String): String? = name(text) ?: name(text.removeSuffix("線"))?.let { "$it Line" }
 
     /** A ready answer for [text], or null to use the translator. */
     fun lookup(text: String, source: Language, target: Language): String? {
