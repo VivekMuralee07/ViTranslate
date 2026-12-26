@@ -50,7 +50,37 @@ object SignGlossary {
         Regex("^.+$") to { m -> names(m.value) },
     )
 
-    private fun name(text: String): String? = zhToEn[text.trim()]
+    /**
+     * Characters the reader confuses in station names, each with what it usually should be:
+     * 八 read as 入 or 人, 桐 as 相 or 枸, 硐 as 洞 or 峒, and so on.
+     */
+    private val misread: Map<Char, List<Char>> = mapOf(
+        '入' to listOf('八'), '人' to listOf('八'), '相' to listOf('桐'), '枸' to listOf('桐'), '柯' to listOf('桐'),
+        '銅' to listOf('桐'), '同' to listOf('桐'), '洞' to listOf('硐'), '峒' to listOf('硐'), '恫' to listOf('硐'),
+        '侯' to listOf('猴'), '青' to listOf('菁'), '晴' to listOf('菁'),
+        '睹' to listOf('堵'), '賭' to listOf('堵'), '頭' to listOf('斗'),
+        '方' to listOf('芳'), '奚' to listOf('溪'), '紹' to listOf('貂'),
+    )
+
+    /** A known name, allowing one misread character in names of three or more characters, or a listed confusion. */
+    private fun name(text: String): String? {
+        val t = text.trim()
+        zhToEn[t]?.let { return it }
+        if (t.length < 2 || t.length > 5) return null
+        // A listed confusion, anywhere in the name.
+        for (i in t.indices) {
+            for (c in misread[t[i]].orEmpty()) {
+                if (c == t[i]) continue
+                zhToEn[t.substring(0, i) + c + t.substring(i + 1)]?.let { return it }
+            }
+        }
+        // Longer names: any one character off, if only one name matches.
+        if (t.length >= 3) {
+            val near = zhToEn.keys.filter { k -> k.length == t.length && k.indices.count { k[it] != t[it] } == 1 }
+            if (near.size == 1) return zhToEn[near.single()]
+        }
+        return null
+    }
 
     private val listSeparators = Regex("[、，,/／]")
     private val routeSeparators = Regex("[一—–\\-~～→]")
@@ -80,8 +110,20 @@ object SignGlossary {
         val t = text.trim()
         bilingual(t)?.let { return it }
         if (source != Language.MANDARIN_TAIWAN) return null
-        val compact = t.replace(Regex("\\s+"), "")
-        zhToEn[compact]?.let { return it }
+        // Timetable marks (▲ weekdays only, △ holidays only) stay in front of the translation.
+        val mark = Regex("^[▲△▼▽●○◎◆◇■□★☆※*]+").find(t)?.value.orEmpty()
+        if (mark.isNotEmpty()) return lookupPlain(t.removePrefix(mark))?.let { "$mark $it" }
+        return lookupPlain(t)
+    }
+
+    private fun lookupPlain(text: String): String? {
+        // A time or number after a label ("八堵一菁桐 11:41") is kept as it is.
+        val tail = Regex("[\\s|｜]*[\\d:：.]+$").find(text)?.value.orEmpty()
+        if (tail.isNotEmpty() && tail.length < text.length) {
+            return lookupPlain(text.removeSuffix(tail))?.let { "$it ${tail.trim(' ', '|', '｜')}" }
+        }
+        val compact = text.replace(Regex("\\s+"), "")
+        name(compact)?.let { return it }
         for ((re, make) in zhPatterns) {
             val m = re.matchEntire(compact) ?: continue
             make(m)?.let { return it }

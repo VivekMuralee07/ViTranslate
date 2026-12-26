@@ -347,7 +347,12 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                     }
                     shown.clear()
                 }
-                .onFailure { Log.w(TAG, "translating in context failed", it) }
+                .onFailure { e ->
+                    Log.w(TAG, "translating in context failed", e)
+                    if (gen == generation) {
+                        _state.update { it.copy(message = "Showing the offline translation. Online didn't answer: ${e.message ?: "unknown error"}") }
+                    }
+                }
             _state.update { it.copy(contextBusy = false) }
             publish()
         }

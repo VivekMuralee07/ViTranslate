@@ -305,3 +305,20 @@ class TableTest {
         assertEquals("Houtong, Badouzi", SignGlossary.lookup("猴硐、八斗子", zh, en))
     }
 }
+
+class MisreadTest {
+    private val zh = com.vitranslate.core.Language.MANDARIN_TAIWAN
+    private val en = com.vitranslate.core.Language.ENGLISH
+
+    @Test fun stationNamesSurviveTheReadersSlips() {
+        assertEquals("Badouzi–Jingtong", SignGlossary.lookup("入斗子一菁桐", zh, en))
+        assertEquals("Jingtong–Badouzi", SignGlossary.lookup("菁相一八斗子", zh, en))
+        assertEquals("Houtong", SignGlossary.lookup("猴洞", zh, en))
+        assertEquals("Sandiaoling", SignGlossary.lookup("三紹嶺", zh, en))
+    }
+
+    @Test fun marksAndTimesStayAroundTheLabel() {
+        assertEquals("▲ Badu–Jingtong 11:41", SignGlossary.lookup("▲八堵一菁桐 11:41", zh, en))
+        assertEquals("△ Jingtong–Badouzi", SignGlossary.lookup("△菁桐一八斗子", zh, en))
+    }
+}

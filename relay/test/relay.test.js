@@ -299,3 +299,42 @@ test('translates the pieces of one picture together', async () => {
     assert.equal((await post(port, '/v1/texts', { texts: ['a', 'b'], target: 'en' })).status, 502);
   });
 });
+
+test('picks the newest stable Flash model', async () => {
+  const { pickFlashModel } = await import('../src/vision.js');
+  assert.equal(
+    pickFlashModel([
+      { name: 'models/gemini-2.0-flash', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.0-flash-lite', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-2.5-flash', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-2.5-flash-live', supportedActions: ['bidiGenerateContent'] },
+      { name: 'models/gemini-3.0-pro', supportedActions: ['generateContent'] },
+      { name: 'models/text-embedding-004', supportedActions: ['embedContent'] },
+    ]),
+    'gemini-2.5-flash',
+  );
+  assert.equal(pickFlashModel([]), null);
+});
+
+test('switches model when the configured one is gone', async () => {
+  const { createVision } = await import('../src/vision.js');
+  const used = [];
+  const ai = {
+    models: {
+      async generateContent(params) {
+        used.push(params.model);
+        if (params.model === 'gemini-flash-latest') throw new Error('models/gemini-flash-latest is not found for API version v1');
+        return { text: JSON.stringify({ translations: ['Badu'] }) };
+      },
+      async list() {
+        return (async function* () {
+          yield { name: 'models/gemini-2.5-flash', supportedActions: ['generateContent'] };
+        })();
+      },
+    },
+  };
+  const vision = createVision({ apiKey: 'x', ai });
+  assert.deepEqual((await vision.translateTexts({ texts: ['八堵'], target: 'en' })).translations, ['Badu']);
+  assert.deepEqual((await vision.translateTexts({ texts: ['八堵'], target: 'en' })).translations, ['Badu']);
+  assert.deepEqual(used, ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash']);
+});
