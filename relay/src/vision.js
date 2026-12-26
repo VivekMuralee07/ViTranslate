@@ -60,6 +60,29 @@ export function explainPrompt({ text, source, target }) {
   );
 }
 
+const TEXTS_SCHEMA = {
+  type: 'object',
+  properties: { translations: { type: 'array', items: { type: 'string' } } },
+  required: ['translations'],
+};
+
+/** The pieces of text read from one picture, translated together so each has the others as context. */
+export function textsPrompt({ texts, source, target }) {
+  const from = source && source !== 'auto' ? ` from ${languageName(source)}` : '';
+  const list = texts.map((t, i) => `${i + 1}. ${JSON.stringify(t)}`).join('\n');
+  return (
+    `These ${texts.length} pieces of text were read, in order, from one photo of a sign, menu, timetable, label or screen. ` +
+    `Translate each one${from} into ${languageName(target)}, using the other pieces as context for what the place is.\n` +
+    `- Keep numbers, times, dates, prices, train and platform numbers, and codes exactly.\n` +
+    `- Use the official or commonly used romanised names for places and stations (for example 八堵 Badu, 猴硐 Houtong, 瑞芳 Ruifang, 菁桐 Jingtong), not the meaning of their characters.\n` +
+    `- Use the usual terms for the context (for example 區間 on a Taiwan Railway board is "Local", 月台 "Platform", 開往 "Bound for").\n` +
+    `- Keep short labels short; a table cell stays a few words.\n` +
+    `- If a piece already contains its ${languageName(target)} wording (a bilingual sign), give that wording, corrected if it was misread.\n` +
+    `- If a piece is already entirely in ${languageName(target)}, return it unchanged.\n` +
+    `Return JSON {"translations": [...]} with exactly ${texts.length} strings, in the same order.\n\n${list}`
+  );
+}
+
 /** Keeps only well-formed blocks with a sane box. Pure, for tests. */
 export function cleanBlocks(raw) {
   const blocks = Array.isArray(raw?.blocks) ? raw.blocks : [];
@@ -100,6 +123,23 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
         throw new Error('The service sent an unreadable answer');
       }
       return { blocks: cleanBlocks(parsed) };
+    },
+
+    async translateTexts({ texts, source, target }) {
+      const response = await client.models.generateContent({
+        model,
+        contents: [{ role: 'user', parts: [{ text: textsPrompt({ texts, source, target }) }] }],
+        config: { responseMimeType: 'application/json', responseJsonSchema: TEXTS_SCHEMA, temperature: 0.1 },
+      });
+      let parsed;
+      try {
+        parsed = JSON.parse(response.text ?? '');
+      } catch {
+        throw new Error('The service sent an unreadable answer');
+      }
+      const out = Array.isArray(parsed?.translations) ? parsed.translations : [];
+      if (out.length !== texts.length) throw new Error(`Expected ${texts.length} translations, got ${out.length}`);
+      return { translations: out.map((t, i) => (typeof t === 'string' && t.trim() ? t.trim() : texts[i])) };
     },
 
     async explain({ text, source, target }) {

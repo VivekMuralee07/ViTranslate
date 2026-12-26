@@ -34,6 +34,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -157,7 +159,7 @@ fun CameraTranslateContent(
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             if (saved != null) SavedTopBar(saved, actions) else TopBar(state, actions)
-            if (state.onlineUsed) {
+            if (state.onlineUsed || state.items.any { it.online && it.visible }) {
                 Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
                     Note("Translated online by Gemini", Icons.Default.Cloud)
                 }
@@ -203,15 +205,36 @@ private fun TranslatedText(item: OverlayItem, selected: Boolean, animate: Boolea
     val angle by animateFloatAsState(p.angle, spec, label = "angle")
     // A little larger than the letters, so none of the original shows round the edges.
     val pad = with(density) { 4.dp.toPx() }
-    val boxW = w + 2 * pad
-    val boxH = h + 2 * pad
     val colors = item.colors
     val bg = colors?.let { Color(it.background) } ?: Color.White
     val fg = colors?.let { Color(it.text) } ?: Color(0xFF14161C)
     val label = item.translated.orEmpty()
+    // A translation longer than the words it covers (table cells, short labels) gets a wider box
+    // rather than being cut off: at the smallest readable size it may spread to the right and down.
+    val measurer = rememberTextMeasurer()
+    val (boxW, boxH) = remember(label, w, h) {
+        val baseW = w + 2 * pad
+        val baseH = h + 2 * pad
+        if (label.isEmpty()) return@remember baseW to baseH
+        val inner = with(density) { 6.dp.toPx() }
+        val minStyle = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = MIN_LABEL_SP.sp, lineHeight = 1.1.em)
+        val fitsAt = measurer.measure(label, minStyle, constraints = Constraints(maxWidth = (baseW - inner).roundToInt().coerceAtLeast(1)))
+        // Words broken in the middle ("Interv / al") count as not fitting.
+        val splitsWords = label.contains(' ') && (0 until fitsAt.lineCount - 1).any { i ->
+            val end = fitsAt.getLineEnd(i)
+            end in 1 until label.length && !label[end - 1].isWhitespace() && !label[end].isWhitespace()
+        }
+        if (fitsAt.size.height <= baseH && !fitsAt.didOverflowWidth && !splitsWords) {
+            return@remember baseW to baseH
+        }
+        val oneLine = measurer.measure(label, minStyle).size.width + inner
+        val wider = minOf(oneLine, maxOf(baseW * 3f, with(density) { 160.dp.toPx() }))
+        val wrapped = measurer.measure(label, minStyle, constraints = Constraints(maxWidth = (wider - inner).roundToInt().coerceAtLeast(1)))
+        maxOf(baseW, wider) to maxOf(baseH, wrapped.size.height + with(density) { 2.dp.toPx() })
+    }
     Box(
         Modifier
-            .offset { IntOffset((cx - boxW / 2).roundToInt(), (cy - boxH / 2).roundToInt()) }
+            .offset { IntOffset((cx - (w + 2 * pad) / 2).roundToInt(), (cy - (h + 2 * pad) / 2).roundToInt()) }
             .size(with(density) { boxW.toDp() }, with(density) { boxH.toDp() })
             .graphicsLayer { rotationZ = angle }
             .then(if (prices) Modifier else Modifier.semantics { contentDescription = label + item.prices.joinToString(prefix = if (item.prices.isEmpty()) "" else ". ", separator = ". ") })
@@ -229,8 +252,8 @@ private fun TranslatedText(item: OverlayItem, selected: Boolean, animate: Boolea
                 BasicText(
                     label,
                     style = TextStyle(color = fg, fontWeight = FontWeight.SemiBold, lineHeight = 1.1.em),
-                    autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = 40.sp, stepSize = 1.sp),
-                    overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = MIN_LABEL_SP.sp, maxFontSize = 40.sp, stepSize = 0.5.sp),
+                    overflow = TextOverflow.Clip,
                 )
             }
         }
@@ -252,6 +275,9 @@ private fun TranslatedText(item: OverlayItem, selected: Boolean, animate: Boolea
         }
     }
 }
+
+/** The smallest translation text drawn; below this a box grows instead. */
+private const val MIN_LABEL_SP = 8f
 
 private val Double.em get() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Em)
 
@@ -465,6 +491,7 @@ private fun StatusLine(state: CameraState, actions: CameraActions) {
     val text = state.message ?: when {
         state.photo && state.items.isEmpty() -> null
         state.translating -> "Translating…"
+        state.contextBusy -> "Improving the translation online…"
         state.held && state.items.any { it.visible } -> "Tap a translation for more, or ↻ to look again."
         state.frozen && state.items.any { it.visible } -> "Tap a translation to read it larger, play it or explain it."
         !state.frozen && state.seeing -> "Hold steady…"
@@ -474,7 +501,7 @@ private fun StatusLine(state: CameraState, actions: CameraActions) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
         Surface(shape = RoundedCornerShape(24.dp), color = Color.Black.copy(alpha = 0.62f), contentColor = Color.White) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.busy || state.translating || (state.seeing && !state.frozen)) {
+                if (state.busy || state.translating || state.contextBusy || (state.seeing && !state.frozen)) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                 }
