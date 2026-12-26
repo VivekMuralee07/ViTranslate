@@ -40,7 +40,7 @@ export function createRelay({ token, providers, vision = null, log = defaultLog,
       return;
     }
     const path = new URL(req.url, 'http://relay').pathname;
-    const routes = { [`/v${PROTOCOL_VERSION}/image`]: 'readImage', [`/v${PROTOCOL_VERSION}/explain`]: 'explain' };
+    const routes = { [`/v${PROTOCOL_VERSION}/image`]: 'readImage', [`/v${PROTOCOL_VERSION}/explain`]: 'explain', [`/v${PROTOCOL_VERSION}/texts`]: 'translateTexts' };
     if (req.method === 'POST' && routes[path]) {
       handlePost(req, res, routes[path]);
       return;
@@ -83,7 +83,11 @@ export function createRelay({ token, providers, vision = null, log = defaultLog,
     }
     const valid =
       typeof body?.target === 'string' &&
-      (action === 'readImage' ? typeof body.image === 'string' && body.image.length > 0 : typeof body.text === 'string' && body.text.trim().length > 0);
+      (action === 'readImage'
+        ? typeof body.image === 'string' && body.image.length > 0
+        : action === 'translateTexts'
+          ? Array.isArray(body.texts) && body.texts.length > 0 && body.texts.length <= 200 && body.texts.every((t) => typeof t === 'string')
+          : typeof body.text === 'string' && body.text.trim().length > 0);
     if (!valid) {
       reply(res, 400, { error: 'Bad request' });
       return;
@@ -93,7 +97,9 @@ export function createRelay({ token, providers, vision = null, log = defaultLog,
       const result =
         action === 'readImage'
           ? await vision.readImage({ image: body.image, mimeType: body.mimeType, source: body.source, target: body.target })
-          : await vision.explain({ text: body.text.slice(0, 2000), source: body.source, target: body.target });
+          : action === 'translateTexts'
+            ? await vision.translateTexts({ texts: body.texts.map((t) => t.slice(0, 500)), source: body.source, target: body.target })
+            : await vision.explain({ text: body.text.slice(0, 2000), source: body.source, target: body.target });
       log('info', action, { ms: Date.now() - started });
       reply(res, 200, result);
     } catch (err) {

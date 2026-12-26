@@ -36,6 +36,18 @@ class VisionClient(
         return parseBlocks(post(relayUrl, token, "image", body))
     }
 
+    /** The pieces of one picture, translated together so each has the others as context. */
+    suspend fun translateTexts(relayUrl: String, token: String, texts: List<String>, source: Language?, target: Language): List<String> {
+        val body = JSONObject()
+            .put("texts", org.json.JSONArray(texts))
+            .put("source", source?.code ?: "auto")
+            .put("target", target.code)
+        val out = JSONObject(post(relayUrl, token, "texts", body)).optJSONArray("translations")
+            ?: throw VisionException("No translations came back")
+        if (out.length() != texts.size) throw VisionException("The relay sent the wrong number of translations")
+        return (0 until out.length()).map { i -> out.optString(i).ifBlank { texts[i] } }
+    }
+
     suspend fun explain(relayUrl: String, token: String, text: String, source: Language?, target: Language): String {
         val body = JSONObject().put("text", text).put("source", source?.code ?: "auto").put("target", target.code)
         return JSONObject(post(relayUrl, token, "explain", body)).optString("explanation").ifBlank {

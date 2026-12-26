@@ -286,3 +286,16 @@ test('cleanBlocks clamps boxes and the prompt names both languages', () => {
   assert.deepEqual(cleanBlocks(null), []);
   assert.match(imagePrompt({ source: 'ja', target: 'hi' }), /Japanese.*Hindi/s);
 });
+
+test('translates the pieces of one picture together', async () => {
+  const ai = fakeAi({ translations: ['Bound for Badu', 'Local', 'Platform 1'] });
+  await withVisionRelay(ai, async (port) => {
+    const r = await post(port, '/v1/texts', { texts: ['開往八堵', '區間', '1月台'], source: 'zh-TW', target: 'en' });
+    assert.equal(r.status, 200);
+    assert.deepEqual(r.body.translations, ['Bound for Badu', 'Local', 'Platform 1']);
+    assert.equal((await post(port, '/v1/texts', { texts: [], target: 'en' })).status, 400);
+  });
+  await withVisionRelay(fakeAi({ translations: ['only one'] }), async (port) => {
+    assert.equal((await post(port, '/v1/texts', { texts: ['a', 'b'], target: 'en' })).status, 502);
+  });
+});

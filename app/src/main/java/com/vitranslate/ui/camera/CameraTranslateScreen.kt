@@ -22,6 +22,12 @@ import androidx.camera.core.ZoomState
 import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.asExecutor
+import android.graphics.Matrix
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.ImageCaptureException
+import androidx.camera.core.ImageCapture
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -118,8 +124,10 @@ fun CameraTranslateScreen(onBack: () -> Unit) {
 
     val controller = remember {
         LifecycleCameraController(context).apply {
-            setEnabledUseCases(CameraController.IMAGE_ANALYSIS)
+            // Analysis spots text live; capture takes the full-resolution picture that is read.
+            setEnabledUseCases(CameraController.IMAGE_ANALYSIS or CameraController.IMAGE_CAPTURE)
             imageAnalysisBackpressureStrategy = ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST
+            imageCaptureMode = ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
         }
     }
     var previewView by remember { mutableStateOf<PreviewView?>(null) }
@@ -155,10 +163,8 @@ fun CameraTranslateScreen(onBack: () -> Unit) {
         }
     }
 
-    suspend fun readPhoto(bmp: Bitmap) {
-        val size = snapshotFlow { viewSize }.first { it != IntSize.Zero }
-        val fit = Fit.contain(bmp.width, bmp.height, size.width, size.height)
-        stillFit = fit
+    /** Reads [bmp], whose pixels land on screen through [fit], and translates what it says. */
+    suspend fun readStill(bmp: Bitmap, fit: Fit) {
         val s = vm.state.value
         val script = s.script
         if (script == null) {
@@ -171,6 +177,13 @@ fun CameraTranslateScreen(onBack: () -> Unit) {
                 Log.w(TAG, "photo reading failed", it)
                 vm.photoFailed("Couldn't read the photo. The text reader may still be downloading; try again in a moment.")
             }
+    }
+
+    suspend fun readPhoto(bmp: Bitmap) {
+        val size = snapshotFlow { viewSize }.first { it != IntSize.Zero }
+        val fit = Fit.contain(bmp.width, bmp.height, size.width, size.height)
+        stillFit = fit
+        readStill(bmp, fit)
     }
 
     fun openPhoto(uri: Uri) {
@@ -214,7 +227,14 @@ fun CameraTranslateScreen(onBack: () -> Unit) {
                 if (state.needsOnline) {
                     if (state.onlineAvailable) sendOnline() else vm.photoFailed(CameraTranslateViewModel.cantReadNote(vm.state.value))
                 } else {
-                    readPhoto(bmp)
+                    // The screen's frame is shown at once; the text is read from a full-resolution
+                    // picture of the same view, so small print is read properly.
+                    val sharp = withTimeoutOrNull(3_000) { takeSharp(controller) }
+                    if (sharp != null) {
+                        readStill(sharp, Fit.cover(sharp.width, sharp.height, bmp.width, bmp.height))
+                    } else {
+                        readStill(bmp, Fit.SAME)
+                    }
                 }
             }
         }
@@ -374,6 +394,45 @@ private suspend fun recognize(bitmap: Bitmap, script: OcrScript): List<SeenBlock
 }
 
 /** Gemini's box ([ymin, xmin, ymax, xmax], 0 to 1000) in the picture's pixels. */
+/**
+ * A full-resolution picture of what the preview shows: the camera crops it to the preview's
+ * view port, and it is turned upright. Large pictures are scaled to at most [maxSide].
+ */
+private suspend fun takeSharp(controller: LifecycleCameraController, maxSide: Int = 3000): Bitmap? =
+    suspendCancellableCoroutine { cont ->
+        controller.takePicture(
+            Dispatchers.Default.asExecutor(),
+            object : ImageCapture.OnImageCapturedCallback() {
+                override fun onCaptureSuccess(image: ImageProxy) {
+                    val bmp = runCatching {
+                        val full = image.toBitmap()
+                        val r = image.cropRect
+                        val cropped = if (r.width() in 1 until full.width || r.height() in 1 until full.height) {
+                            val left = r.left.coerceIn(0, full.width - 1)
+                            val top = r.top.coerceIn(0, full.height - 1)
+                            Bitmap.createBitmap(full, left, top, r.width().coerceAtMost(full.width - left), r.height().coerceAtMost(full.height - top))
+                        } else {
+                            full
+                        }
+                        val scale = (maxSide.toFloat() / maxOf(cropped.width, cropped.height)).coerceAtMost(1f)
+                        val m = Matrix().apply {
+                            postScale(scale, scale)
+                            postRotate(image.imageInfo.rotationDegrees.toFloat())
+                        }
+                        Bitmap.createBitmap(cropped, 0, 0, cropped.width, cropped.height, m, true)
+                    }.onFailure { Log.w(TAG, "sharp picture failed", it) }.getOrNull()
+                    image.close()
+                    cont.resume(bmp)
+                }
+
+                override fun onError(exception: ImageCaptureException) {
+                    Log.w(TAG, "sharp picture failed", exception)
+                    cont.resume(null)
+                }
+            },
+        )
+    }
+
 private fun boxPlacement(box: List<Int>, w: Int, h: Int): Placement {
     val y0 = box[0] / 1000f * h; val x0 = box[1] / 1000f * w
     val y1 = box[2] / 1000f * h; val x1 = box[3] / 1000f * w

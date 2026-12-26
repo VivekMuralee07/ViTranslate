@@ -169,5 +169,11 @@ data class Fit(val scale: Float, val dx: Float, val dy: Float) {
             val s = minOf(viewW.toFloat() / imageW, viewH.toFloat() / imageH)
             return Fit(s, (viewW - imageW * s) / 2, (viewH - imageH * s) / 2)
         }
+
+        /** Filling the view, cropped at the edges and centred, as the camera preview is drawn. */
+        fun cover(imageW: Int, imageH: Int, viewW: Int, viewH: Int): Fit {
+            val s = maxOf(viewW.toFloat() / imageW, viewH.toFloat() / imageH)
+            return Fit(s, (viewW - imageW * s) / 2, (viewH - imageH * s) / 2)
+        }
     }
 }

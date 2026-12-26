@@ -1,5 +1,6 @@
 package com.vitranslate.ui.camera
 
+import android.util.Log
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.core.graphics.scale
@@ -19,6 +20,7 @@ import com.vitranslate.camera.Prices
 import com.vitranslate.camera.RatesRepository
 import com.vitranslate.camera.ScanItem
 import com.vitranslate.camera.ScriptGuess
+import com.vitranslate.camera.SignGlossary
 import com.vitranslate.camera.SeenBlock
 import com.vitranslate.camera.SignColors
 import com.vitranslate.camera.TextPiece
@@ -95,6 +97,8 @@ data class CameraState(
     val held: Boolean = false,
     /** A held picture is being read and translated. */
     val translating: Boolean = false,
+    /** The held picture's pieces are being translated online, together. */
+    val contextBusy: Boolean = false,
     /** Live: text is in view (the picture is taken once it stays steady). */
     val seeing: Boolean = false,
     val home: Money = Money.USD,
@@ -140,6 +144,8 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         val untouched: Boolean,
         val prices: List<String>,
         val failed: Boolean = false,
+        /** Translated online, with the rest of the picture as context. */
+        val online: Boolean = false,
     )
 
     private val entries = object : LinkedHashMap<String, Entry>(64, 0.75f, true) {
@@ -164,6 +170,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     private val ready = mutableSetOf<Language>()
     private val downloading = mutableSetOf<Language>()
     private var readJob: Job? = null
+    private var contextJob: Job? = null
     private var rates: ExchangeRates = c.rates.rates.value
     private val identifier by lazy {
         LanguageIdentification.getClient(LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.5f).build())
@@ -297,10 +304,12 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                     untouched = e?.untouched ?: false,
                     colors = colors[t.id],
                     prices = e?.prices.orEmpty(),
+                    online = e?.online == true,
                 )
             }
         }
         val stillTranslating = s.translating && online == null && tracker.current.any { t -> entries[t.key] == null }
+        if (s.translating && !stillTranslating && online == null) translateInContext()
         _state.update { st ->
             st.copy(
                 items = items,
@@ -308,6 +317,39 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                 selectedId = st.selectedId?.takeIf { id -> items.any { it.id == id } },
                 message = st.message ?: if (st.needsOnline && !st.frozen) cantReadNote(st) else null,
             )
+        }
+    }
+
+    /**
+     * Once the held picture is translated offline, sends all its pieces to the relay in one go, so
+     * each is translated with the others as context (place names, timetable words). The offline
+     * translations stay on screen until the better ones arrive, and if the relay can't answer.
+     */
+    private fun translateInContext() {
+        val settings = c.settings.current
+        val s = _state.value
+        if (!settings.relayConfigured || !settings.cameraOnlineText || !s.frozen || contextJob?.isActive == true) return
+        val tracks = tracker.current.filter { t -> entries[t.key]?.let { !it.online } == true }
+        if (tracks.isEmpty()) return
+        val gen = generation
+        val keys = tracks.map { it.key }
+        val texts = tracks.map { it.text }
+        _state.update { it.copy(contextBusy = true) }
+        contextJob = viewModelScope.launch {
+            runCatching { c.vision.translateTexts(settings.relayUrl, settings.relayToken, texts, if (s.auto) null else s.from, s.to) }
+                .onSuccess { out ->
+                    if (gen != generation) return@onSuccess
+                    keys.forEachIndexed { i, key ->
+                        val old = entries[key] ?: return@forEachIndexed
+                        val t = ChineseScript.forReader(out[i].trim(), s.to)
+                        val untouched = t == old.text.trim()
+                        entries[key] = Entry(old.text, old.source, t, untouched = untouched && old.untouched, prices = old.prices, online = true)
+                    }
+                    shown.clear()
+                }
+                .onFailure { Log.w(TAG, "translating in context failed", it) }
+            _state.update { it.copy(contextBusy = false) }
+            publish()
         }
     }
 
@@ -331,6 +373,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         val prices = priceNotes(text, source ?: s.from)
         if (source == null || source == s.to) return Entry(text, source, text, untouched = true, prices = prices)
         if (!ensureModel(source) || !ensureModel(s.to)) return Entry(text, source, null, false, prices, failed = true)
+        SignGlossary.lookup(text, source, s.to)?.let { return Entry(text, source, it, untouched = false, prices = prices) }
         val translated = ChineseScript.forReader(c.translator.translate(text, source, s.to), s.to)
         return Entry(text, source, translated, untouched = false, prices = prices)
     }
@@ -438,6 +481,8 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     private fun resetPicture() {
+        contextJob?.cancel()
+        _state.update { it.copy(contextBusy = false) }
         tracker.clear()
         shown.clear()
         colors.clear()
@@ -647,6 +692,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         private const val MIN_FRAME_GAP_MS = 60L
         private const val MAX_IN_FLIGHT = 6
         private const val MIN_LETTERS_TO_IDENTIFY = 12
+        private const val TAG = "CameraTranslate"
         private const val SAVED_MAX_SIDE = 1600f
         /** Text must stay in view this long, and the camera be live this long (to focus), before the picture is taken. */
         private const val STEADY_MS = 350L

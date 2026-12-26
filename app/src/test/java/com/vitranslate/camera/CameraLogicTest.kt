@@ -241,3 +241,34 @@ class ScanItemTest {
         assertNotEquals(0, s.readingOrder.size)
     }
 }
+
+class SignGlossaryTest {
+    private val zh = com.vitranslate.core.Language.MANDARIN_TAIWAN
+    private val en = com.vitranslate.core.Language.ENGLISH
+
+    @Test fun stationsAndBoardWordsUseTheirRealNames() {
+        assertEquals("Badu", SignGlossary.lookup("八堵", zh, en))
+        assertEquals("Local", SignGlossary.lookup("區 間", zh, en))
+        assertEquals("Bound for Badu", SignGlossary.lookup("開往八堵", zh, en))
+        assertEquals("Via Pingxi", SignGlossary.lookup("經平溪", zh, en))
+        assertEquals("Platform 2B", SignGlossary.lookup("2B月台", zh, en))
+        assertEquals("Houtong, Badouzi", SignGlossary.lookup("猴硐、八斗子", zh, en))
+        assertEquals(null, SignGlossary.lookup("今天天氣很好", zh, en))
+        assertEquals(null, SignGlossary.lookup("八堵", zh, com.vitranslate.core.Language.HINDI))
+    }
+
+    @Test fun aBilingualSignShowsItsOwnEnglish() {
+        assertEquals("The Next Train", SignGlossary.lookup("最近發車時間 The Next Train", zh, en))
+        assertEquals("Northbound", SignGlossary.bilingual("北上 Northbound"))
+        assertEquals(null, SignGlossary.bilingual("4826 實際開車時間"))
+        assertEquals(null, SignGlossary.bilingual("Platform 1"))
+    }
+
+    @Test fun aSharpPictureMapsOntoTheScreenLikeThePreview() {
+        // 3000x4000 picture behind a 1080x2400 preview drawn to fill and centred.
+        val fit = Fit.cover(3000, 4000, 1080, 2400)
+        assertEquals(0.6f, fit.scale, 0.0001f)
+        assertEquals((1080 - 1800) / 2f, fit.dx, 0.01f)
+        assertEquals(0f, fit.dy, 0.01f)
+    }
+}
