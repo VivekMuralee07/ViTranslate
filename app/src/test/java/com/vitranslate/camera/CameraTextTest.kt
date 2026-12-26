@@ -70,3 +70,13 @@ class CameraDefaultsTest {
         assertNull(s.copy(auto = false).script)
     }
 }
+
+class SameViewTest {
+    @Test fun theSameSignReadSlightlyDifferentlyCountsAsTheSameView() {
+        val a = com.vitranslate.ui.camera.CameraTranslateViewModel.grams("前座請繫安全帶 Fasten seat belt")
+        val b = com.vitranslate.ui.camera.CameraTranslateViewModel.grams("前座請繫安全 Fasten seat bel")
+        val c = com.vitranslate.ui.camera.CameraTranslateViewModel.grams("溪線候車區 Waiting zone")
+        assertTrue(com.vitranslate.ui.camera.CameraTranslateViewModel.similarity(a, b) > 0.35f)
+        assertTrue(com.vitranslate.ui.camera.CameraTranslateViewModel.similarity(a, c) < 0.35f)
+    }
+}

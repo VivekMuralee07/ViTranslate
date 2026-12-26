@@ -180,7 +180,7 @@ fun SettingsContent(
                 }
                 SectionCard("Camera", Icons.Default.PhotoCamera) {
                     CurrencyRow(s) { code -> onChange { it.copy(homeCurrency = code) } }
-                    ToggleRow("Hold still once translated", "The picture stops so you can read it; tap play to scan again", s.cameraAutoHold) { on ->
+                    ToggleRow("Translate as soon as text is steady", "Takes the picture by itself, like pressing the translate button", s.cameraAutoHold) { on ->
                         onChange { it.copy(cameraAutoHold = on) }
                     }
                 }
