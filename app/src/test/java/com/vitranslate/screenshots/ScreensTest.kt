@@ -424,4 +424,55 @@ class ScreensTest {
     @Test fun cameraDownloading() = shot("camera-downloading") {
         CameraShot(message = "Getting the text reader for Chinese…", busy = true)
     }
+
+    // The home: the Text page, like a sheet of paper, with the tabs below.
+    private val enZh = Pair(Language.ENGLISH, Language.MANDARIN_TAIWAN)
+    private val recents = listOf(
+        com.vitranslate.ui.text.RecentTranslation(Language.ENGLISH, Language.MANDARIN_TAIWAN, "Where is the MRT station?", "捷運站在哪裡？"),
+        com.vitranslate.ui.text.RecentTranslation(Language.ENGLISH, Language.MANDARIN_TAIWAN, "Two bubble teas, less sugar please", "兩杯珍珠奶茶，少糖"),
+        com.vitranslate.ui.text.RecentTranslation(Language.MANDARIN_TAIWAN, Language.ENGLISH, "請問廁所在哪裡？", "Excuse me, where is the restroom?"),
+    )
+
+    @Composable
+    private fun HomeShot(tab: com.vitranslate.ui.home.HomeTab = com.vitranslate.ui.home.HomeTab.TEXT, text: com.vitranslate.ui.text.TextState) {
+        com.vitranslate.ui.home.HomeContent(
+            tab = tab, onTab = {}, onPhrases = {}, onSettings = {},
+            text = { m -> com.vitranslate.ui.text.TextTranslateContent(text, com.vitranslate.ui.text.TextActions(), m) },
+            history = { m ->
+                val now = 1_766_246_400_000L
+                Box(m) {
+                    HistoryContent(
+                        conversations = listOf(ConversationSummary(1, now - 3_600_000, "en", "zh-TW", 12, "Where is the MRT station?", now - 3_000_000)),
+                        onOpen = {}, onBack = null, now = now,
+                    )
+                }
+            },
+        )
+    }
+
+    @Test fun homeEmpty() = shot("home") {
+        HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second))
+    }
+
+    @Test fun homeRecent() = shot("home-recent") {
+        HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second, recent = recents))
+    }
+
+    @Test fun homeTranslated() = shot("home-translated") {
+        HomeShot(
+            text = com.vitranslate.ui.text.TextState(
+                enZh.first, enZh.second,
+                input = "Could you recommend a good beef noodle place nearby?",
+                translated = "你能推薦附近好吃的牛肉麵店嗎？",
+            ),
+        )
+    }
+
+    @Test fun homeDownloading() = shot("home-downloading") {
+        HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second, input = "Thank you", downloading = Language.MANDARIN_TAIWAN, translating = true))
+    }
+
+    @Test fun homeHistory() = shot("home-history") {
+        HomeShot(tab = com.vitranslate.ui.home.HomeTab.HISTORY, text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second))
+    }
 }
