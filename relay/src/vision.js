@@ -101,13 +101,48 @@ export function cleanBlocks(raw) {
     .filter((b) => b.box[2] > b.box[0] && b.box[3] > b.box[1]);
 }
 
+/**
+ * The newest stable Flash model that can generate content, from the service's own list; used when
+ * the configured model is not found (Google retires names). Pure apart from the list, for tests.
+ */
+export function pickFlashModel(models) {
+  const usable = models
+    .filter((m) => typeof m?.name === 'string')
+    .filter((m) => !Array.isArray(m.supportedActions) || m.supportedActions.includes('generateContent'))
+    .map((m) => m.name.replace(/^models\//, ''))
+    .filter((n) => /flash/.test(n) && !/(live|tts|image|audio|embedding|thinking|exp)/.test(n));
+  const version = (n) => Number((n.match(/gemini-(\d+(?:\.\d+)?)/) ?? [])[1] ?? 0);
+  const rank = (n) => (/(preview|lite)/.test(n) ? 0 : 1);
+  usable.sort((a, b) => rank(b) - rank(a) || version(b) - version(a) || a.length - b.length);
+  return usable[0] ?? null;
+}
+
+const isModelMissing = (err) => /not found|is not supported for generateContent|404/i.test(String(err?.message ?? err));
+
 export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }) {
-  const client = ai ?? new GoogleGenAI({ apiKey });
+  // v1beta, like the conversation provider: the "-latest" model names live there.
+  const client = ai ?? new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
+  let current = model;
+
+  /** generateContent with the current model; if that model is gone, switches to an available Flash model once. */
+  async function generate(params) {
+    try {
+      return await client.models.generateContent({ ...params, model: current });
+    } catch (err) {
+      if (!isModelMissing(err)) throw err;
+      const listed = [];
+      const pager = await client.models.list();
+      for await (const m of pager) listed.push(m);
+      const next = pickFlashModel(listed);
+      if (!next || next === current) throw err;
+      current = next;
+      return client.models.generateContent({ ...params, model: current });
+    }
+  }
 
   return {
     async readImage({ image, mimeType = 'image/jpeg', source, target }) {
-      const response = await client.models.generateContent({
-        model,
+      const response = await generate({
         contents: [
           {
             role: 'user',
@@ -126,8 +161,7 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
     },
 
     async translateTexts({ texts, source, target }) {
-      const response = await client.models.generateContent({
-        model,
+      const response = await generate({
         contents: [{ role: 'user', parts: [{ text: textsPrompt({ texts, source, target }) }] }],
         config: { responseMimeType: 'application/json', responseJsonSchema: TEXTS_SCHEMA, temperature: 0.1 },
       });
@@ -143,8 +177,7 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
     },
 
     async explain({ text, source, target }) {
-      const response = await client.models.generateContent({
-        model,
+      const response = await generate({
         contents: [{ role: 'user', parts: [{ text: explainPrompt({ text, source, target }) }] }],
         config: { temperature: 0.3 },
       });
