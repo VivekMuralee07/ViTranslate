@@ -98,10 +98,9 @@ While online, the phone still records the turn locally. If the relay fails or ta
 
 ## Camera translation
 
-The camera button in the toolbar opens the camera. Point it at a sign, menu or label and each piece of text is covered, live, by its translation.
+The camera button in the toolbar opens the camera. Point it at a sign, menu or label: as soon as the text is steady the picture is taken and held, and each piece of text on it is covered by its translation. Nothing moves or changes while you read. Tap ↻ to look again, or the translate button to take the picture yourself (turn off the automatic picture in Settings → Chat → Camera).
 
 - **Looks like the sign.** Each translation takes the sign's own background and lettering colours, sits on the lines it replaces and follows tilted text. A menu or price list is translated line by line, so each item lands on its own line; a paragraph is translated whole.
-- **Steady.** Text is followed from frame to frame, so translations glide with the picture instead of jumping, and a word the reader misses for a frame doesn't flicker.
 - **Zoom and focus.** Pinch or tap 1×, 2× or 5× for small print; tap the picture to focus. The torch helps with dark menus.
 - **Detects the language.** "Auto" (the default) works out each piece's language: the script settles most, and ML Kit's language identifier tells Latin-script languages apart. Text already in your language is left as it is. Pick one language from the menu to read only that.
 - **Prices in your currency.** Prices it reads (NT$120, 120元, ¥980, €4,50, 9,000원, ฿60) also show in your currency, for example "≈ ₹340". Choose the currency in Settings → Chat → Camera (the phone's own by default). The day's rates come from ExchangeRate-API's free feed when the camera opens with a connection, and are kept on the phone, so conversion works offline.

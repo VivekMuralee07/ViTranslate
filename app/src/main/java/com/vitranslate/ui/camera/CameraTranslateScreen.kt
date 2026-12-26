@@ -203,9 +203,19 @@ fun CameraTranslateScreen(onBack: () -> Unit) {
         when {
             !state.frozen -> still = null
             !state.photo && still == null -> {
-                still = previewView?.bitmap
+                // The picture just taken: read and translate this still, not the moving camera.
+                val bmp = previewView?.bitmap
+                if (bmp == null) {
+                    vm.setFrozen(false)
+                    return@LaunchedEffect
+                }
+                still = bmp
                 stillFit = Fit.SAME
-                if (state.needsOnline && state.onlineAvailable) sendOnline()
+                if (state.needsOnline) {
+                    if (state.onlineAvailable) sendOnline() else vm.photoFailed(CameraTranslateViewModel.cantReadNote(vm.state.value))
+                } else {
+                    readPhoto(bmp)
+                }
             }
         }
     }

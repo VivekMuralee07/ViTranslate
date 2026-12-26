@@ -48,9 +48,9 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.FlashOff
 import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -409,11 +409,11 @@ private fun BottomBar(state: CameraState, actions: CameraActions) {
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White, contentColor = Color.Black),
         ) {
             Icon(
-                if (state.frozen) Icons.Default.PlayArrow else Icons.Default.Pause,
+                if (state.frozen) Icons.Default.Replay else Icons.Default.Translate,
                 when {
                     state.photo -> "Back to the camera"
-                    state.frozen -> "Back to the live camera"
-                    else -> "Hold this picture still"
+                    state.frozen -> "Look again"
+                    else -> "Translate what's in view"
                 },
                 Modifier.size(32.dp),
             )
@@ -464,15 +464,17 @@ private fun SavedBottomBar(state: CameraState, actions: CameraActions) {
 private fun StatusLine(state: CameraState, actions: CameraActions) {
     val text = state.message ?: when {
         state.photo && state.items.isEmpty() -> null
-        state.held && state.items.any { it.visible } -> "Translated and held still. Tap a translation for more, or ▶ to scan again."
+        state.translating -> "Translating…"
+        state.held && state.items.any { it.visible } -> "Tap a translation for more, or ↻ to look again."
         state.frozen && state.items.any { it.visible } -> "Tap a translation to read it larger, play it or explain it."
+        !state.frozen && state.seeing -> "Hold steady…"
         state.items.isEmpty() && !state.frozen -> if (state.auto) "Point at a sign, menu or label." else "Point at text in ${state.from.englishName}."
         else -> null
     } ?: return
     Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
         Surface(shape = RoundedCornerShape(24.dp), color = Color.Black.copy(alpha = 0.62f), contentColor = Color.White) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.busy) {
+                if (state.busy || state.translating || (state.seeing && !state.frozen)) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                 }
