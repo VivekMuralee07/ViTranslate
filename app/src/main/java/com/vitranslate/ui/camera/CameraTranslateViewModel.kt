@@ -311,30 +311,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /**
-     * Holds the picture still once every piece on screen is translated and the reading has
-     * stayed the same for a moment, so it can be read without keeping the phone steady.
-     */
-    private fun maybeHold() {
-        val s = _state.value
-        if (s.frozen || !c.settings.current.cameraAutoHold) return
-        val now = SystemClock.elapsedRealtime()
-        val tracks = tracker.current.filter { now - it.lastSeen < 300 }
-        val ids = tracks.mapTo(HashSet()) { it.id }
-        if (ids != trackIds) {
-            trackIds = ids
-            idsChangedAt = now
-        }
-        if (tracks.isEmpty() || now - idsChangedAt < HOLD_STEADY_MS || now - liveSince < HOLD_AFTER_LIVE_MS) return
-        val done = tracks.all { t -> entries[t.key]?.let { !it.failed } ?: false }
-        if (!done || tracks.none { t -> entries[t.key]?.let { !it.untouched || it.prices.isNotEmpty() } == true }) return
-        val keys = tracks.mapTo(HashSet()) { it.key }
-        // Going live again on the same view shouldn't hold it again at once.
-        if (heldKeys.isNotEmpty() && keys.count { it in heldKeys } * 2 >= keys.size) return
-        heldKeys = keys
-        _state.update { it.copy(frozen = true, held = true) }
-    }
-
     private fun request(key: String, text: String) {
         if (key in pending || pending.size >= MAX_IN_FLIGHT) return
         pending += key
