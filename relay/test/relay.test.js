@@ -406,3 +406,71 @@ test('picture text goes to a fast model, passing over missing and slow ones', as
   }
   assert.deepEqual(used, ['lite-missing', 'lite-slow', 'lite-good', 'lite-good']);
 });
+
+test('text models come from the service list: Flash-Lite newest first, then Flash', async () => {
+  const { rankTextModels } = await import('../src/vision.js');
+  const g = (n, a = ['generateContent']) => ({ name: `models/${n}`, supportedActions: a });
+  assert.deepEqual(
+    rankTextModels([
+      g('gemini-3.8-flash'),
+      g('gemini-3.5-flash-lite'),
+      g('gemini-3.8-flash-lite-preview'),
+      g('gemini-3.8-flash-live', ['bidiGenerateContent']),
+      g('gemini-3.8-pro'),
+      g('gemini-3.8-flash-image'),
+      g('gemini-3.2-flash-lite'),
+    ]),
+    ['gemini-3.5-flash-lite', 'gemini-3.2-flash-lite', 'gemini-3.8-flash-lite-preview', 'gemini-3.8-flash'],
+  );
+});
+
+test('a busy model is asked again, and listed models are used when the first is gone', async () => {
+  const { createVision } = await import('../src/vision.js');
+  const used = [];
+  let busy = 1;
+  const ai = {
+    models: {
+      async generateContent(params) {
+        used.push(params.model);
+        if (params.model === 'gone-lite') throw new Error('404 This model models/gone-lite is no longer available');
+        if (params.model === 'gemini-3.5-flash-lite' && busy-- > 0) throw new Error('{"error":{"code":503,"message":"This model is currently experiencing high demand."}}');
+        return { text: JSON.stringify({ translations: ['Pingxi'] }) };
+      },
+      async list() {
+        return (async function* () {
+          yield { name: 'models/gemini-3.5-flash-lite', supportedActions: ['generateContent'] };
+        })();
+      },
+    },
+  };
+  const realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, Math.min(ms, 5), ...a);
+  try {
+    const vision = createVision({ apiKey: 'x', ai, textModels: ['gone-lite'] });
+    assert.deepEqual((await vision.translateTexts({ texts: ['平溪'], target: 'en' })).translations, ['Pingxi']);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  assert.deepEqual(used, ['gone-lite', 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite']);
+});
+
+test('a batch that fails comes back as nulls while the others are kept', async () => {
+  const { createVision, TEXTS_BATCH } = await import('../src/vision.js');
+  let n = 0;
+  const ai = {
+    models: {
+      async generateContent(params) {
+        const prompt = params.contents[0].parts[0].text;
+        const count = Number(prompt.match(/These (\d+) pieces/)[1]);
+        if (n++ === 0) throw new Error('400 bad request');
+        return { text: JSON.stringify({ translations: Array.from({ length: count }, () => 'ok') }) };
+      },
+    },
+  };
+  const texts = Array.from({ length: TEXTS_BATCH + 3 }, (_, i) => `站${i}`);
+  const out = await createVision({ apiKey: 'x', ai, textModels: [] }).translateTexts({ texts, target: 'en' });
+  assert.equal(out.translations.length, texts.length);
+  assert.equal(out.missing, TEXTS_BATCH);
+  assert.equal(out.translations[0], null);
+  assert.equal(out.translations.at(-1), 'ok');
+});
