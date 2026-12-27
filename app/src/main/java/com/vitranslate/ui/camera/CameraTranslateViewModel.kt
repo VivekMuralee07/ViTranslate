@@ -10,14 +10,10 @@ import com.google.mlkit.nl.languageid.LanguageIdentification
 import com.google.mlkit.nl.languageid.LanguageIdentificationOptions
 import com.vitranslate.AppContainer
 import com.vitranslate.camera.CameraText
-import com.vitranslate.camera.ExchangeRates
 import com.vitranslate.camera.Fit
 import com.vitranslate.camera.Layout
-import com.vitranslate.camera.Money
 import com.vitranslate.camera.OcrScript
 import com.vitranslate.camera.Placement
-import com.vitranslate.camera.Prices
-import com.vitranslate.camera.RatesRepository
 import com.vitranslate.camera.ScanItem
 import com.vitranslate.camera.ScriptGuess
 import com.vitranslate.camera.SignGlossary
@@ -39,9 +35,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.DateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.coroutines.resume
 
 /** A piece of text on screen: where it is, what it says, and its translation once ready. */
@@ -53,15 +46,13 @@ data class OverlayItem(
     val source: Language?,
     /** Null while translating. For [untouched] text, the original. */
     val translated: String?,
-    /** Already in the language translated into, so left as it is (but its prices still convert). */
+    /** Already in the language translated into, so left as it is (and not drawn). */
     val untouched: Boolean = false,
     val colors: SignColors? = null,
-    /** "NT$120 ≈ ₹340" for each price in it. */
-    val prices: List<String> = emptyList(),
     /** Read and translated by Gemini through the relay. */
     val online: Boolean = false,
 ) {
-    val visible: Boolean get() = translated != null && (!untouched || prices.isNotEmpty())
+    val visible: Boolean get() = translated != null && !untouched
 }
 
 /** A closer explanation of one piece (what a dish is, what a notice means), from Gemini. */
@@ -101,9 +92,6 @@ data class CameraState(
     val contextBusy: Boolean = false,
     /** Live: text is in view, ready for the translate button. */
     val seeing: Boolean = false,
-    val home: Money = Money.USD,
-    /** Where the exchange rates come from and how old they are. */
-    val ratesNote: String = "",
 ) {
     /** The script reader: the chosen language's, or in auto mode the trip language's, else Latin. */
     val script: OcrScript? get() = CameraText.scriptFor(from) ?: if (auto) OcrScript.LATIN else null
@@ -125,14 +113,13 @@ data class CameraState(
 /**
  * Camera translation. The screen hands in the text ML Kit reads from each frame (or a photo);
  * this follows each piece between frames, works out its language, translates it once
- * (offline, ML Kit) and keeps it, converts its prices, and draws on the online service when
+ * (offline, ML Kit) and keeps it, and draws on the online service when
  * asked.
  */
 class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     private val _state = MutableStateFlow(
         initialState(c.settings.current.pair.near, c.settings.current.pair.far).copy(
             onlineAvailable = c.settings.current.relayConfigured,
-            home = homeCurrency(),
         )
     )
     val state: StateFlow<CameraState> = _state.asStateFlow()
@@ -142,7 +129,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         val source: Language?,
         val translated: String?,
         val untouched: Boolean,
-        val prices: List<String>,
         val failed: Boolean = false,
         /** Translated online, with the rest of the picture as context. */
         val online: Boolean = false,
@@ -164,7 +150,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     private val downloading = mutableSetOf<Language>()
     private var readJob: Job? = null
     private var contextJob: Job? = null
-    private var rates: ExchangeRates = c.rates.rates.value
     private val identifier by lazy {
         LanguageIdentification.getClient(LanguageIdentificationOptions.Builder().setConfidenceThreshold(0.5f).build())
     }
@@ -172,29 +157,9 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     init {
         ensureModels()
         viewModelScope.launch {
-            c.rates.rates.collect { r ->
-                rates = r
-                _state.update { it.copy(ratesNote = ratesNote(r)) }
-                repriceEntries()
-            }
+            c.settings.settings.collect { s -> _state.update { it.copy(onlineAvailable = s.relayConfigured) } }
         }
-        viewModelScope.launch {
-            c.settings.settings.collect { s ->
-                val home = homeCurrency()
-                val changed = home != _state.value.home
-                _state.update { it.copy(onlineAvailable = s.relayConfigured, home = home) }
-                if (changed) repriceEntries()
-            }
-        }
-        viewModelScope.launch { c.rates.refreshIfStale() }
     }
-
-    private fun homeCurrency(): Money =
-        Money.of(c.settings.current.homeCurrency) ?: Money.home(Locale.getDefault(), c.settings.current.pair.near)
-
-    private fun ratesNote(r: ExchangeRates) =
-        if (r.live) "${RatesRepository.ATTRIBUTION} · ${DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(r.asOf))}"
-        else "Approximate rates until the phone is online"
 
     // ---- Reading -----------------------------------------------------------------------------
 
@@ -255,7 +220,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     private fun piecesOf(blocks: List<SeenBlock>, s: CameraState): List<TextPiece> = blocks.flatMap { b ->
         val language = if (s.auto) ScriptGuess.fromScript(b.text, s.from) else s.from
         Layout.pieces(b, language != null && CameraText.noSpaces(language))
-    }.filter { CameraText.isWorthTranslating(it.text) || Prices.find(it.text, s.from).isNotEmpty() }
+    }.filter { CameraText.isWorthTranslating(it.text) }
 
     private fun publish() {
         val s = _state.value
@@ -279,7 +244,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                     translated = translated,
                     untouched = e?.untouched ?: false,
                     colors = colors[t.id],
-                    prices = e?.prices.orEmpty(),
                     online = e?.online == true,
                 )
             }
@@ -320,7 +284,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                         val got = out[i] ?: return@forEachIndexed
                         val t = ChineseScript.forReader(got.trim(), s.to)
                         val untouched = t == old.text.trim()
-                        entries[key] = Entry(old.text, old.source, t, untouched = untouched && old.untouched, prices = old.prices, online = true)
+                        entries[key] = Entry(old.text, old.source, t, untouched = untouched && old.untouched, online = true)
                     }
                     shown.clear()
                     if (out.any { it == null }) {
@@ -344,7 +308,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         val s = _state.value
         val gen = generation
         viewModelScope.launch {
-            val entry = runCatching { resolve(text, s) }.getOrElse { Entry(text, null, null, false, emptyList(), failed = true) }
+            val entry = runCatching { resolve(text, s) }.getOrElse { Entry(text, null, null, false, failed = true) }
             pending -= key
             if (gen != generation) return@launch
             entries[key] = entry
@@ -352,27 +316,16 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Works out a piece's language, converts its prices and translates it. */
+    /** Works out a piece's language and translates it. */
     private suspend fun resolve(text: String, s: CameraState): Entry {
         val source = if (s.auto) detect(text, s.from) else s.from
-        val prices = priceNotes(text, source ?: s.from)
-        if (source == null || source == s.to) return Entry(text, source, text, untouched = true, prices = prices)
-        if (!ensureModel(source) || !ensureModel(s.to)) return Entry(text, source, null, false, prices, failed = true)
-        SignGlossary.lookup(text, source, s.to)?.let { return Entry(text, source, it, untouched = false, prices = prices) }
+        if (source == null || source == s.to) return Entry(text, source, text, untouched = true)
+        if (!ensureModel(source) || !ensureModel(s.to)) return Entry(text, source, null, false, failed = true)
+        SignGlossary.lookup(text, source, s.to)?.let { return Entry(text, source, it, untouched = false) }
         val translated = ChineseScript.forReader(c.translator.translate(text, source, s.to), s.to)
-        return Entry(text, source, translated, untouched = false, prices = prices)
+        return Entry(text, source, translated, untouched = false)
     }
 
-    private fun priceNotes(text: String, language: Language) = rates.notes(Prices.find(text, language), _state.value.home)
-
-    private fun repriceEntries() {
-        entries.keys.toList().forEach { k ->
-            val e = entries[k] ?: return@forEach
-            entries[k] = Entry(e.text, e.source, e.translated, e.untouched, priceNotes(e.text, e.source ?: _state.value.from), e.failed)
-        }
-        onlineItems = onlineItems?.map { it.copy(prices = priceNotes(it.original, it.source ?: _state.value.from)) }
-        publish()
-    }
 
     /** The script settles most languages; Latin text long enough goes to ML Kit's identifier. */
     private suspend fun detect(text: String, hint: Language): Language? {
@@ -588,7 +541,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                             source = source,
                             translated = if (untouched) b.text else ChineseScript.forReader(b.translation, s.to),
                             untouched = untouched,
-                            prices = priceNotes(b.text, source ?: s.from),
                             online = true,
                         )
                     }
@@ -641,7 +593,7 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                     val file = File(dir, "scan-${System.currentTimeMillis()}.jpg")
                     file.outputStream().use { saved.compress(Bitmap.CompressFormat.JPEG, 85, it) }
                     val scanItems = items.map {
-                        ScanItem(fit.toImage(it.placement).scaled(k, k), it.original, it.translated.orEmpty(), it.source, it.colors, it.prices)
+                        ScanItem(fit.toImage(it.placement).scaled(k, k), it.original, it.translated.orEmpty(), it.source, it.colors)
                     }
                     c.scans.insert(
                         ScanEntity(

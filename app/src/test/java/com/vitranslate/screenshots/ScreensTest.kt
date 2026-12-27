@@ -334,14 +334,14 @@ class ScreensTest {
     /** A street at night with shop signs and a menu board, standing in for the camera picture. */
     private data class Sign(
         val x: Int, val y: Int, val w: Int, val h: Int, val text: String, val bg: Color, val fg: Color, val sp: Int,
-        val angle: Float = 0f, val translation: String, val prices: List<String> = emptyList(),
+        val angle: Float = 0f, val translation: String,
     )
 
     private val signs = listOf(
         Sign(30, 140, 230, 70, "珍珠奶茶", Color(0xFF1E7A4C), Color.White, 34, translation = "Bubble milk tea"),
         Sign(150, 250, 220, 56, "營業時間 10:00-22:00", Color(0xFFF2C94C), Color(0xFF3A2A00), 17, angle = -6f, translation = "Open 10:00-22:00"),
-        Sign(40, 350, 320, 44, "牛肉麵 NT$120", Color(0xFF2B2B2B), Color(0xFFFFE9B0), 22, translation = "Beef noodle soup NT$120", prices = listOf("NT$120 ≈ ₹340")),
-        Sign(40, 400, 320, 44, "滷肉飯 NT$35", Color(0xFF2B2B2B), Color(0xFFFFE9B0), 22, translation = "Braised pork rice NT$35", prices = listOf("NT$35 ≈ ₹99")),
+        Sign(40, 350, 320, 44, "牛肉麵 NT$120", Color(0xFF2B2B2B), Color(0xFFFFE9B0), 22, translation = "Beef noodle soup NT$120"),
+        Sign(40, 400, 320, 44, "滷肉飯 NT$35", Color(0xFF2B2B2B), Color(0xFFFFE9B0), 22, translation = "Braised pork rice NT$35"),
         Sign(40, 500, 300, 90, "請勿吸菸 違者罰款", Color(0xFFB3261E), Color.White, 26, translation = "No smoking. Violators will be fined"),
         Sign(230, 640, 120, 50, "EXIT 出口", Color(0xFF1E7A4C), Color.White, 22, translation = "EXIT Exit"),
     )
@@ -356,7 +356,6 @@ class ScreensTest {
             source = Language.MANDARIN_TAIWAN,
             translated = sg.translation,
             colors = com.vitranslate.camera.SignColors(sg.bg.toArgb(), sg.fg.toArgb()),
-            prices = sg.prices,
         )
     }
 
@@ -396,7 +395,6 @@ class ScreensTest {
             selectedId = selected, message = message, busy = busy, document = document,
             onlineAvailable = true, onlineUsed = saved,
             explanation = explanation?.let { com.vitranslate.ui.camera.Explanation(selected ?: 0, it) },
-            ratesNote = "Rates by ExchangeRate-API · Dec 24, 2026",
         )
         com.vitranslate.ui.camera.CameraTranslateContent(
             state = state,
