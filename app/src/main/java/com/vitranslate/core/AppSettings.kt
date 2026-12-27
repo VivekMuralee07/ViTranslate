@@ -35,7 +35,6 @@ data class Settings(
     /** Camera: currency prices are converted into, e.g. "INR". Empty means the phone's own. */
     val homeCurrency: String = "",
     /** Camera: hold the picture still once everything on screen is translated. */
-    val cameraAutoHold: Boolean = true,
     /** Camera: with online mode set up, translate each picture's text together online, for context. */
     val cameraOnlineText: Boolean = true,
 ) {
@@ -78,7 +77,6 @@ class AppSettings(context: Context) {
             handsFree = prefs.getBoolean("handsFree", defaults.handsFree),
             captionScale = prefs.getFloat("captionScale", defaults.captionScale),
             homeCurrency = prefs.getString("homeCurrency", defaults.homeCurrency)!!,
-            cameraAutoHold = prefs.getBoolean("cameraAutoHold", defaults.cameraAutoHold),
             cameraOnlineText = prefs.getBoolean("cameraOnlineText", defaults.cameraOnlineText),
         )
     }
@@ -99,7 +97,6 @@ class AppSettings(context: Context) {
         putBoolean("handsFree", s.handsFree)
         putFloat("captionScale", s.captionScale)
         putString("homeCurrency", s.homeCurrency)
-        putBoolean("cameraAutoHold", s.cameraAutoHold)
         putBoolean("cameraOnlineText", s.cameraOnlineText)
     }
 }
