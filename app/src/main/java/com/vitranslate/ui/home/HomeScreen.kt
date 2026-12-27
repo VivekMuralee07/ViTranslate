@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -116,6 +118,27 @@ fun HomeContent(
         },
     ) {
         Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+            if (com.vitranslate.ui.components.isLandscape()) {
+                // On its side the tabs move to a rail on the left, so the page keeps its height.
+                Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding()) {
+                    TabRail(tab, onTab, onMenu = { scope.launch { drawer.open() } }, Modifier.padding(start = 8.dp, top = 8.dp, bottom = 8.dp))
+                    Column(Modifier.weight(1f)) {
+                        TopBar(onMenu = null, onSettings = onSettings)
+                        AnimatedContent(
+                            targetState = tab,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            modifier = Modifier.weight(1f),
+                            label = "tab",
+                        ) { t ->
+                            when (t) {
+                                HomeTab.HISTORY -> history(Modifier.fillMaxSize())
+                                else -> text(Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+                return@Surface
+            }
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 TopBar(onMenu = { scope.launch { drawer.open() } }, onSettings = onSettings)
                 AnimatedContent(
@@ -136,9 +159,9 @@ fun HomeContent(
 }
 
 @Composable
-private fun TopBar(onMenu: () -> Unit, onSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, "Menu") }
+private fun TopBar(onMenu: (() -> Unit)?, onSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (onMenu == null) 2.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onMenu != null) IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, "Menu") } else Spacer(Modifier.size(48.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Wordmark() }
         IconButton(onClick = onSettings) {
             Box(
@@ -162,6 +185,45 @@ fun Wordmark(modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.headlineSmall,
         modifier = modifier,
     )
+}
+
+@Composable
+private fun TabRail(tab: HomeTab, onTab: (HomeTab) -> Unit, onMenu: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .fillMaxHeight()
+            .width(84.dp)
+            .clip(RoundedCornerShape(28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(6.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, "Menu") }
+        HomeTab.entries.forEach { t ->
+            val selected = t == tab
+            val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, label = "railBg")
+            val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(bg)
+                    .semantics {
+                        this.selected = selected
+                        role = Role.Tab
+                    }
+                    .clickable(onClickLabel = t.label) { onTab(t) }
+                    .padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg)
+                Text(t.label, style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1)
+            }
+        }
+    }
 }
 
 @Composable

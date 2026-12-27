@@ -49,6 +49,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -209,6 +210,36 @@ fun ConversationContent(
             cue = TurnCue(if (last.side == Side.NEAR) Side.FAR else Side.NEAR, cue.count + 1)
         }
         lastPhase = state.phase
+    }
+    @Composable
+    fun half(viewer: Side, modifier: Modifier) = Half(
+        viewer = viewer,
+        pair = pair,
+        state = state,
+        showLatency = showLatency && viewer == Side.NEAR,
+        captionScale = captionScale,
+        onTalk = onTalk,
+        onReplay = { onReplay(it, viewer) },
+        languageEnabled = idle,
+        onLanguage = { onLanguage(viewer, it) },
+        menuInitiallyOpen = menuOpenFor == viewer,
+        cue = if (cue.side == viewer) cue.count else 0,
+        modifier = modifier,
+    )
+    if (com.vitranslate.ui.components.isLandscape()) {
+        // On its side: the toolbar across the top, the two halves side by side. The other person's
+        // half stays turned to face them across the table.
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                ControlBar(state, updateWaiting, onHistory, onSettings, onToggleOnline, onToggleHandsFree, onPhrases, onCamera)
+                state.message?.let { MessageLine(it) }
+                Row(Modifier.weight(1f)) {
+                    half(Side.FAR, Modifier.weight(1f).fillMaxHeight().rotate(180f))
+                    half(Side.NEAR, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        return
     }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {

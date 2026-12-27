@@ -102,6 +102,10 @@ The app opens on the Text page. Two big language buttons sit at the top with a s
 
 A rounded bar at the bottom switches between Text, Conversation (the face-to-face split screen), Camera and History. The menu at the top left holds phrase cards, history and settings.
 
+### Landscape
+
+Turn the phone on its side and every screen keeps working. The tabs move to a rail on the left, and the Text page puts what you type and its translation side by side. Conversation puts the two people's halves side by side under the toolbar, with the other person's half still turned to face them. The camera's buttons move to a column on the right. History and Settings use a compact title bar. Turning the phone doesn't restart the camera or a conversation; a held camera picture goes back to the live camera, because its translations were placed for the old shape of the screen.
+
 ## Camera translation
 
 The camera button in the toolbar opens the camera. Point it at a sign, menu or label and tap the translate button: the picture is taken and held, and each piece of text on it is covered by its translation. Nothing is translated until you tap, and nothing moves or changes while you read. Tap ↻ to go back to the camera.

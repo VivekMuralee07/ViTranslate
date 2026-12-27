@@ -45,7 +45,6 @@ import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -142,7 +141,7 @@ fun HistoryContent(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = insets,
         topBar = {
-            LargeTopAppBar(
+            com.vitranslate.ui.components.TitleBar(
                 title = { Text("History") },
                 navigationIcon = { if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 windowInsets = if (onBack == null) WindowInsets(0) else TopAppBarDefaults.windowInsets,

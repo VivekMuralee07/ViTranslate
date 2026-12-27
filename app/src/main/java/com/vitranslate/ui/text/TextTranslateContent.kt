@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -94,6 +96,21 @@ class TextActions(
 /** The Text page without the phone: language buttons, the input card, the result and Recent. */
 @Composable
 fun TextTranslateContent(state: TextState, actions: TextActions, modifier: Modifier = Modifier, canPaste: Boolean = true) {
+    if (com.vitranslate.ui.components.isLandscape()) {
+        // On its side: what you type on the left, the translation (or recent ones) on the right.
+        Column(modifier.fillMaxSize()) {
+            LanguageBar(state.from, state.to, actions, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            Row(Modifier.weight(1f).padding(horizontal = 12.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                InputCard(state, actions, canPaste, Modifier.weight(1f).fillMaxHeight())
+                if (state.hasInput) {
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { ResultCard(state, actions) }
+                } else if (state.recent.isNotEmpty()) {
+                    RecentList(state.recent, actions, Modifier.weight(1f).fillMaxHeight())
+                }
+            }
+        }
+        return
+    }
     Column(modifier.fillMaxSize()) {
         LanguageBar(state.from, state.to, actions, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         if (!state.hasInput) {

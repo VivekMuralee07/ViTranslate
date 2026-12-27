@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -156,6 +157,31 @@ fun CameraTranslateContent(
         OverlayLayer(state.items, state.selectedId, animate = !state.frozen, onSelect = { actions.onSelect(it) })
         if (focus != null && !state.frozen) FocusRing(focus)
 
+        if (com.vitranslate.ui.components.isLandscape() && saved == null) {
+            // On its side: the buttons in a column on the right, the rest over the picture.
+            Row(Modifier.fillMaxSize().safeDrawingPadding()) {
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    TopBar(state, actions)
+                    if (state.onlineUsed || state.items.any { it.online && it.visible }) {
+                        Box(Modifier.fillMaxWidth().padding(top = 4.dp), contentAlignment = Alignment.Center) {
+                            Note("Translated online by Gemini", Icons.Default.Cloud)
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    val selected = state.selected
+                    if (selected != null) {
+                        SelectedCard(selected, state, actions)
+                    } else {
+                        StatusLine(state, actions)
+                        if (zoom != null && !state.frozen && zoom.steps.size > 1) ZoomRow(zoom, actions.onZoom)
+                        Spacer(Modifier.height(10.dp))
+                    }
+                }
+                if (state.selected == null) SideBar(state, actions)
+            }
+            if (state.document) DocumentPanel(state, actions)
+            return@Box
+        }
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             if (saved != null) SavedTopBar(saved, actions) else TopBar(state, actions)
             if (state.onlineUsed || state.items.any { it.online && it.visible }) {
@@ -457,12 +483,27 @@ private fun ZoomRow(zoom: ZoomUi, onZoom: (Float) -> Unit) {
 
 @Composable
 private fun BottomBar(state: CameraState, actions: CameraActions) {
-    val anyText = state.items.any { it.visible }
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceEvenly,
-    ) {
+    ) { CameraButtons(state, actions) }
+}
+
+/** The same buttons as [BottomBar], in a column down the right side for landscape. */
+@Composable
+private fun SideBar(state: CameraState, actions: CameraActions) {
+    Column(
+        Modifier.fillMaxHeight().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.SpaceEvenly,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) { CameraButtons(state, actions) }
+}
+
+@Composable
+private fun CameraButtons(state: CameraState, actions: CameraActions) {
+    val anyText = state.items.any { it.visible }
+    run {
         RoundIcon(Icons.Default.PhotoLibrary, "Translate a photo from the gallery", onClick = actions.onGallery)
         RoundIcon(Icons.AutoMirrored.Filled.ViewList, "Show all the text as a list", enabled = anyText) { actions.onDocument(true) }
         FilledIconButton(

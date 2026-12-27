@@ -361,3 +361,28 @@ fun LanguageMenu(
         }
     }
 }
+
+/** True when the screen is wider than it is tall (a phone turned on its side): layouts go side by side. */
+@Composable
+fun isLandscape(): Boolean {
+    val size = androidx.compose.ui.platform.LocalWindowInfo.current.containerSize
+    return size.width > size.height
+}
+
+/** A large title bar in portrait; a compact one on its side, where height is short. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun TitleBar(
+    title: @Composable () -> Unit,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
+    windowInsets: androidx.compose.foundation.layout.WindowInsets = androidx.compose.material3.TopAppBarDefaults.windowInsets,
+    scrollBehavior: androidx.compose.material3.TopAppBarScrollBehavior? = null,
+    colors: androidx.compose.material3.TopAppBarColors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(),
+) {
+    if (isLandscape()) {
+        androidx.compose.material3.TopAppBar(title = title, navigationIcon = navigationIcon, actions = actions, windowInsets = windowInsets, scrollBehavior = scrollBehavior, colors = colors)
+    } else {
+        androidx.compose.material3.LargeTopAppBar(title = title, navigationIcon = navigationIcon, actions = actions, windowInsets = windowInsets, scrollBehavior = scrollBehavior, colors = colors)
+    }
+}
