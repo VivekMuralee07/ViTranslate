@@ -33,7 +33,6 @@ data class Settings(
     /** Size of the conversation captions, 1 = normal. */
     val captionScale: Float = 1f,
     /** Camera: currency prices are converted into, e.g. "INR". Empty means the phone's own. */
-    val homeCurrency: String = "",
     /** Camera: hold the picture still once everything on screen is translated. */
     /** Camera: with online mode set up, translate each picture's text together online, for context. */
     val cameraOnlineText: Boolean = true,
@@ -76,7 +75,6 @@ class AppSettings(context: Context) {
             naturalEnglishVoice = prefs.getBoolean("naturalEnglishVoice", defaults.naturalEnglishVoice),
             handsFree = prefs.getBoolean("handsFree", defaults.handsFree),
             captionScale = prefs.getFloat("captionScale", defaults.captionScale),
-            homeCurrency = prefs.getString("homeCurrency", defaults.homeCurrency)!!,
             cameraOnlineText = prefs.getBoolean("cameraOnlineText", defaults.cameraOnlineText),
         )
     }
@@ -96,7 +94,6 @@ class AppSettings(context: Context) {
         putBoolean("naturalEnglishVoice", s.naturalEnglishVoice)
         putBoolean("handsFree", s.handsFree)
         putFloat("captionScale", s.captionScale)
-        putString("homeCurrency", s.homeCurrency)
         putBoolean("cameraOnlineText", s.cameraOnlineText)
     }
 }

@@ -138,59 +138,6 @@ class SignColorsTest {
     }
 }
 
-class PricesTest {
-    private fun find(text: String, language: Language? = null) = Prices.find(text, language).map { it.currency to it.amount }
-
-    @Test fun readsPricesWithTheirMarks() {
-        assertEquals(listOf("TWD" to 120.0), find("牛肉麵 NT$120"))
-        assertEquals(listOf("TWD" to 35.0), find("滷肉飯 35元", Language.MANDARIN_TAIWAN))
-        assertEquals(listOf("JPY" to 1200.0), find("ラーメン 1,200円"))
-        assertEquals(listOf("JPY" to 980.0), find("¥980", Language.JAPANESE))
-        assertEquals(listOf("EUR" to 4.5), find("Café 4,50 €"))
-        assertEquals(listOf("KRW" to 9000.0), find("비빔밥 9,000원"))
-        assertEquals(listOf("INR" to 250.0), find("Thali Rs. 250"))
-        assertEquals(listOf("THB" to 60.0), find("ข้าวผัด 60 บาท"))
-        assertEquals(listOf("USD" to 4.5, "USD" to 12.0), find("Coffee $4.50, Lunch $12"))
-    }
-
-    @Test fun aBareDollarSignIsTaiwanDollarsOnATaiwanSign() {
-        assertEquals(listOf("TWD" to 60.0), find("珍珠奶茶 $60", Language.MANDARIN_TAIWAN))
-    }
-
-    @Test fun ignoresNumbersWithoutAMark() {
-        assertTrue(find("Platform 3, open 10:00-22:00").isEmpty())
-    }
-
-    @Test fun parsesGroupingAndDecimals() {
-        assertEquals(1200.0, Prices.parse("1.200")!!, 0.0)
-        assertEquals(4.5, Prices.parse("4,50")!!, 0.0)
-        assertEquals(1234567.0, Prices.parse("1,234,567")!!, 0.0)
-    }
-
-    @Test fun convertsIntoTheHomeCurrency() {
-        val rates = ExchangeRates(mapOf("USD" to 1.0, "TWD" to 32.0, "INR" to 84.0), 0, live = true)
-        val notes = rates.notes(Prices.find("NT$120", null), Money.INR)
-        assertEquals(listOf("NT$120 ≈ ₹315"), notes)
-        assertTrue(rates.notes(Prices.find("₹500", null), Money.INR).isEmpty())
-        assertEquals("$4.50", Money.USD.format(4.5))
-        assertEquals("$1,250", Money.USD.format(1250.0))
-    }
-
-    @Test fun homeCurrencyFollowsThePhone() {
-        assertEquals(Money.INR, Money.home(Locale.forLanguageTag("en-IN"), Language.ENGLISH))
-        assertEquals(Money.INR, Money.home(Locale.ENGLISH, Language.HINDI))
-    }
-
-    @Test fun readsTheRatesFeed() {
-        val body = """{"result":"success","time_last_update_unix":1766620800,"rates":{"USD":1,"INR":89.9,"TWD":31.2,"XYZ":5}}"""
-        val r = RatesRepository.parse(body, now = 0)!!
-        assertEquals(89.9, r.perUsd["INR"]!!, 0.0)
-        assertFalse("XYZ" in r.perUsd)
-        assertEquals(1766620800000L, r.asOf)
-        assertNull(RatesRepository.parse("""{"result":"error"}""", 0))
-    }
-}
-
 class ScriptGuessTest {
     @Test fun scriptSettlesMostLanguages() {
         assertEquals(Language.MANDARIN_TAIWAN, ScriptGuess.fromScript("出口 Exit", Language.ENGLISH))
@@ -228,10 +175,13 @@ class VisionClientTest {
 class ScanItemTest {
     @Test fun roundTripsThroughJson() {
         val items = listOf(
-            ScanItem(Placement(10f, 20f, 30f, 40f, 3f), "出口", "Exit", Language.MANDARIN_TAIWAN, SignColors(0xFF1E7A4C.toInt(), -1), emptyList()),
-            ScanItem(Placement(1f, 2f, 3f, 4f, 0f), "Coffee $4", "Coffee $4", Language.ENGLISH, null, listOf("$4.00 ≈ ₹350")),
+            ScanItem(Placement(10f, 20f, 30f, 40f, 3f), "出口", "Exit", Language.MANDARIN_TAIWAN, SignColors(0xFF1E7A4C.toInt(), -1)),
+            ScanItem(Placement(1f, 2f, 3f, 4f, 0f), "Coffee $4", "Coffee $4", Language.ENGLISH, null),
         )
         assertEquals(items, ScanItem.fromJson(ScanItem.toJson(items)))
+        // Pictures saved by older versions also hold converted prices: they still open.
+        val old = """[{"cx":1,"cy":2,"w":3,"h":4,"original":"Tea NT${'$'}50","translated":"Tea NT${'$'}50","source":"en","prices":["NT${'$'}50 ≈ ₹140"]}]"""
+        assertEquals("Tea NT${'$'}50", ScanItem.fromJson(old).single().translated)
     }
 
     @Test fun readingOrderIsRowsThenLeftToRight() {

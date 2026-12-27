@@ -64,9 +64,8 @@ class ScanViewModel(private val c: AppContainer, private val id: Long) : ViewMod
                     original = s.original,
                     source = s.source,
                     translated = s.translated,
-                    untouched = s.translated == s.original && s.prices.isNotEmpty(),
+                    untouched = s.translated == s.original,
                     colors = s.colors,
-                    prices = s.prices,
                     online = e.online,
                 )
             }

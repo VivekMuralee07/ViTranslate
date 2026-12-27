@@ -14,7 +14,6 @@ data class ScanItem(
     val translated: String,
     val source: Language?,
     val colors: SignColors?,
-    val prices: List<String>,
 ) {
     companion object {
         fun toJson(items: List<ScanItem>): String = JSONArray().apply {
@@ -26,8 +25,7 @@ data class ScanItem(
                         .put("angle", i.placement.angle.toDouble())
                         .put("original", i.original).put("translated", i.translated)
                         .put("source", i.source?.code ?: "")
-                        .apply { i.colors?.let { put("bg", it.background).put("fg", it.text) } }
-                        .put("prices", JSONArray(i.prices)),
+                        .apply { i.colors?.let { put("bg", it.background).put("fg", it.text) } },
                 )
             }
         }.toString()
@@ -36,7 +34,6 @@ data class ScanItem(
             val arr = JSONArray(text)
             return (0 until arr.length()).map { n ->
                 val o = arr.getJSONObject(n)
-                val prices = o.optJSONArray("prices")
                 ScanItem(
                     placement = Placement(
                         o.getDouble("cx").toFloat(), o.getDouble("cy").toFloat(),
@@ -45,8 +42,8 @@ data class ScanItem(
                     original = o.getString("original"),
                     translated = o.getString("translated"),
                     source = o.optString("source").takeIf { it.isNotEmpty() }?.let { c -> Language.entries.firstOrNull { it.code == c } },
+                    // Pictures saved by older versions may also hold converted "prices": ignored.
                     colors = if (o.has("bg")) SignColors(o.getInt("bg"), o.getInt("fg")) else null,
-                    prices = if (prices == null) emptyList() else List(prices.length()) { prices.getString(it) },
                 )
             }
         }

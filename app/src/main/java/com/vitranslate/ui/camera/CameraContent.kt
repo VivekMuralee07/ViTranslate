@@ -209,17 +209,13 @@ fun CameraTranslateContent(
 /** The translations, each drawn over its text in the sign's own colours and turned with it. */
 @Composable
 fun OverlayLayer(items: List<OverlayItem>, selectedId: Long?, animate: Boolean, onSelect: (Long) -> Unit) {
-    // Boxes first, then price tags, so a tag is never hidden under the next line of a menu.
     items.forEach { item ->
-        if (item.visible) androidx.compose.runtime.key(item.id) { TranslatedText(item, item.id == selectedId, animate, prices = false) { onSelect(item.id) } }
-    }
-    items.forEach { item ->
-        if (item.visible && item.prices.isNotEmpty()) androidx.compose.runtime.key("p", item.id) { TranslatedText(item, false, animate, prices = true) {} }
+        if (item.visible) androidx.compose.runtime.key(item.id) { TranslatedText(item, item.id == selectedId, animate) { onSelect(item.id) } }
     }
 }
 
 @Composable
-private fun TranslatedText(item: OverlayItem, selected: Boolean, animate: Boolean, prices: Boolean, onClick: () -> Unit) {
+private fun TranslatedText(item: OverlayItem, selected: Boolean, animate: Boolean, onClick: () -> Unit) {
     val density = LocalDensity.current
     val spec = if (animate) tween<Float>(140, easing = LinearEasing) else snap()
     val p = item.placement
@@ -286,10 +282,10 @@ private fun TranslatedText(item: OverlayItem, selected: Boolean, animate: Boolea
             .offset { IntOffset((cx - boxW / 2).coerceAtLeast(0f).roundToInt(), (cy - boxH / 2).roundToInt()) }
             .size(with(density) { boxW.toDp() }, with(density) { boxH.toDp() })
             .graphicsLayer { rotationZ = angle }
-            .then(if (prices) Modifier else Modifier.semantics { contentDescription = label + item.prices.joinToString(prefix = if (item.prices.isEmpty()) "" else ". ", separator = ". ") })
-            .then(if (prices) Modifier else Modifier.clickable(onClickLabel = "Open this translation", onClick = onClick)),
+            .semantics { contentDescription = label }
+            .clickable(onClickLabel = "Open this translation", onClick = onClick),
     ) {
-        if (!item.untouched && !prices) {
+        if (!item.untouched) {
             val shape = RoundedCornerShape(3.dp)
             Box(
                 Modifier
@@ -304,22 +300,6 @@ private fun TranslatedText(item: OverlayItem, selected: Boolean, animate: Boolea
                     label,
                     style = TextStyle(color = fg, fontWeight = FontWeight.SemiBold, fontSize = fontSp.sp, lineHeight = 1.15.em),
                     overflow = TextOverflow.Clip,
-                )
-            }
-        }
-        if (prices) {
-            Surface(
-                shape = CircleShape,
-                color = Color(0xFF1B5E20),
-                contentColor = Color.White,
-                modifier = Modifier.align(Alignment.BottomCenter).offset(y = 16.dp).wrapContentSize(unbounded = true),
-            ) {
-                Text(
-                    item.prices.joinToString("  ") { "≈ " + it.substringAfter("≈ ") },
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
         }
@@ -659,11 +639,6 @@ private fun SelectedCard(item: OverlayItem, state: CameraState, actions: CameraA
             } else {
                 Text(item.translated ?: "Translating…", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             }
-            if (item.prices.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                item.prices.forEach { Text(it, style = MaterialTheme.typography.titleMedium, color = Color(0xFF2E7D32), fontWeight = FontWeight.SemiBold) }
-                Text(state.ratesNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
             val explanation = state.explanation?.takeIf { it.itemId == item.id }
             if (explanation != null) {
                 Spacer(Modifier.height(12.dp))
@@ -723,7 +698,6 @@ private fun DocumentPanel(state: CameraState, actions: CameraActions) {
         buildString {
             append(i.original)
             if (!i.untouched) append('\n').append(i.translated)
-            i.prices.forEach { append('\n').append(it) }
         }
     }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
@@ -762,15 +736,7 @@ private fun DocumentPanel(state: CameraState, actions: CameraActions) {
                             } else {
                                 Text(i.translated.orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             }
-                            i.prices.forEach {
-                                Text(it, style = MaterialTheme.typography.labelLarge, color = Color(0xFF2E7D32), fontWeight = FontWeight.SemiBold)
-                            }
                         }
-                    }
-                }
-                if (items.any { it.prices.isNotEmpty() }) {
-                    item {
-                        Text(state.ratesNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
