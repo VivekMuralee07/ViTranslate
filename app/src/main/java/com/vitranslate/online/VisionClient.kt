@@ -24,6 +24,7 @@ class VisionException(message: String) : IOException(message)
 class VisionClient(
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(85, TimeUnit.SECONDS)
         .callTimeout(90, TimeUnit.SECONDS)
         .build(),
 ) {
@@ -76,6 +77,12 @@ class VisionClient(
             }
         } catch (e: VisionException) {
             throw e
+        } catch (e: java.io.InterruptedIOException) {
+            // Connecting timed out: the relay is asleep or unreachable. Otherwise the answer was too slow.
+            if (e.message.orEmpty().contains("connect", ignoreCase = true)) {
+                throw VisionException("Could not reach the relay. A sleeping free relay can take a minute to wake; try again.")
+            }
+            throw VisionException("The online service took too long to answer; try again.")
         } catch (e: IOException) {
             throw VisionException("Could not reach the relay. A sleeping free relay can take a minute to wake; try again.")
         }

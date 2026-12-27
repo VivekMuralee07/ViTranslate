@@ -100,7 +100,7 @@ export function createRelay({ token, providers, vision = null, log = defaultLog,
           : action === 'translateTexts'
             ? await vision.translateTexts({ texts: body.texts.map((t) => t.slice(0, 500)), source: body.source, target: body.target })
             : await vision.explain({ text: body.text.slice(0, 2000), source: body.source, target: body.target });
-      log('info', action, { ms: Date.now() - started });
+      log('info', action, { ms: Date.now() - started, ...(Array.isArray(body?.texts) ? { texts: body.texts.length } : {}) });
       reply(res, 200, result);
     } catch (err) {
       log('error', `${action} failed`, { ms: Date.now() - started, error: String(err?.message ?? err).slice(0, 200) });

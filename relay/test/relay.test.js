@@ -338,3 +338,42 @@ test('switches model when the configured one is gone', async () => {
   assert.deepEqual((await vision.translateTexts({ texts: ['八堵'], target: 'en' })).translations, ['Badu']);
   assert.deepEqual(used, ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash']);
 });
+
+test('long lists are translated in batches with context, thinking kept minimal', async () => {
+  const { createVision, TEXTS_BATCH } = await import('../src/vision.js');
+  const calls = [];
+  const ai = {
+    models: {
+      async generateContent(params) {
+        calls.push(params);
+        const n = Number(params.contents[0].parts[0].text.match(/These (\d+) pieces/)[1]);
+        const items = [...params.contents[0].parts[0].text.matchAll(/^\d+\. "(.*)"$/gm)].map((m) => `en:${m[1]}`);
+        assert.equal(items.length, n);
+        return { text: JSON.stringify({ translations: items }) };
+      },
+    },
+  };
+  const texts = Array.from({ length: TEXTS_BATCH * 2 + 5 }, (_, i) => (i % 2 ? `站${i}` : `0${i}:15`));
+  const { translations } = await createVision({ apiKey: 'x', ai }).translateTexts({ texts, target: 'en' });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(translations, texts.map((t) => `en:${t}`));
+  assert.match(calls[1].contents[0].parts[0].text, /for context only/);
+  assert.equal(calls[0].config.thinkingConfig.thinkingLevel, 'MINIMAL');
+});
+
+test('a model that refuses a thinking level gets a budget instead', async () => {
+  const { createVision } = await import('../src/vision.js');
+  const seen = [];
+  const ai = {
+    models: {
+      async generateContent(params) {
+        seen.push(params.config.thinkingConfig);
+        if (params.config.thinkingConfig?.thinkingLevel) throw new Error('400 INVALID_ARGUMENT: thinking level is not supported for this model');
+        return { text: JSON.stringify({ translations: ['Ruifang'] }) };
+      },
+    },
+  };
+  const vision = createVision({ apiKey: 'x', ai });
+  assert.deepEqual((await vision.translateTexts({ texts: ['瑞芳'], target: 'en' })).translations, ['Ruifang']);
+  assert.deepEqual(seen, [{ thinkingLevel: 'MINIMAL' }, { thinkingBudget: 0 }]);
+});
