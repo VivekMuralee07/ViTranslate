@@ -104,7 +104,7 @@ A rounded bar at the bottom switches between Text, Conversation (the face-to-fac
 
 ## Camera translation
 
-The camera button in the toolbar opens the camera. Point it at a sign, menu or label: as soon as the text is steady the picture is taken and held, and each piece of text on it is covered by its translation. Nothing moves or changes while you read. Tap ↻ to look again, or the translate button to take the picture yourself (turn off the automatic picture in Settings → Chat → Camera).
+The camera button in the toolbar opens the camera. Point it at a sign, menu or label and tap the translate button: the picture is taken and held, and each piece of text on it is covered by its translation. Nothing is translated until you tap, and nothing moves or changes while you read. Tap ↻ to go back to the camera.
 
 - **Looks like the sign.** Each translation takes the sign's own background and lettering colours, sits on the lines it replaces and follows tilted text. A menu or price list is translated line by line, so each item lands on its own line; a paragraph is translated whole.
 - **Zoom and focus.** Pinch or tap 1×, 2× or 5× for small print; tap the picture to focus. The torch helps with dark menus.
@@ -118,7 +118,7 @@ The camera button in the toolbar opens the camera. Point it at a sign, menu or l
 - **Better translations online.** With online mode set up, each picture's text is also sent to your relay as one list and translated together by Gemini, so every piece has the rest as context. The offline translation shows at once and is replaced when the better one arrives. Turn it off in Settings → Chat → Camera.
 - **Online, when you ask.** With online mode set up, the cloud button sends the held picture to your relay for Gemini to read and translate: better for menus, handwriting and stylised fonts, and the only way to read Arabic and Thai script. "Explain" on a tapped translation asks Gemini what a dish is (ingredients, taste, likely allergens) or what a notice means. Nothing is sent unless you tap.
 
-Offline, ML Kit text recognition reads Latin, Chinese, Devanagari, Japanese and Korean script, and the offline ML Kit models translate. Each script's reader downloads once through Google Play services (a few MB), and a missing translation model downloads when first needed. Each piece is translated once and remembered, so a steady picture costs nothing after the first moment.
+Offline, ML Kit text recognition reads Latin, Chinese, Devanagari, Japanese and Korean script, and the offline ML Kit models translate. Each script's reader downloads once through Google Play services (a few MB), and a missing translation model downloads when first needed. Each piece is translated once and remembered, so looking at the same picture again costs nothing.
 
 ## Phrase cards
 

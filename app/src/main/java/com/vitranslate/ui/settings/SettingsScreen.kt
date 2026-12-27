@@ -180,9 +180,6 @@ fun SettingsContent(
                 }
                 SectionCard("Camera", Icons.Default.PhotoCamera) {
                     CurrencyRow(s) { code -> onChange { it.copy(homeCurrency = code) } }
-                    ToggleRow("Translate as soon as text is steady", "Takes the picture by itself, like pressing the translate button", s.cameraAutoHold) { on ->
-                        onChange { it.copy(cameraAutoHold = on) }
-                    }
                     ToggleRow(
                         "Better translations online",
                         if (s.relayConfigured) "Each picture's text goes to your relay and is translated together, so names and timetable words come out right" else "Needs online mode (Online tab)",

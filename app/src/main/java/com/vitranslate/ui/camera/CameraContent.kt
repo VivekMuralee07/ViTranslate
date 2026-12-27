@@ -530,14 +530,14 @@ private fun StatusLine(state: CameraState, actions: CameraActions) {
         state.contextBusy -> "Improving the translation online…"
         state.held && state.items.any { it.visible } -> "Tap a translation for more, or ↻ to look again."
         state.frozen && state.items.any { it.visible } -> "Tap a translation to read it larger, play it or explain it."
-        !state.frozen && state.seeing -> "Hold steady…"
-        state.items.isEmpty() && !state.frozen -> if (state.auto) "Point at a sign, menu or label." else "Point at text in ${state.from.englishName}."
+        !state.frozen && state.seeing -> "Text in view. Tap translate when you're ready."
+        state.items.isEmpty() && !state.frozen -> if (state.auto) "Point at a sign, menu or label, then tap translate." else "Point at text in ${state.from.englishName}, then tap translate."
         else -> null
     } ?: return
     Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
         Surface(shape = RoundedCornerShape(24.dp), color = Color.Black.copy(alpha = 0.62f), contentColor = Color.White) {
             Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (state.busy || state.translating || state.contextBusy || (state.seeing && !state.frozen)) {
+                if (state.busy || state.translating || state.contextBusy) {
                     CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
                     Spacer(Modifier.width(10.dp))
                 }

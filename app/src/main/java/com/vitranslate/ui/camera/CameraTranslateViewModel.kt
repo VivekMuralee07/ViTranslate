@@ -99,7 +99,7 @@ data class CameraState(
     val translating: Boolean = false,
     /** The held picture's pieces are being translated online, together. */
     val contextBusy: Boolean = false,
-    /** Live: text is in view (the picture is taken once it stays steady). */
+    /** Live: text is in view, ready for the translate button. */
     val seeing: Boolean = false,
     val home: Money = Money.USD,
     /** Where the exchange rates come from and how old they are. */
@@ -160,13 +160,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     /** Bumped when the languages change, so answers for the old ones are dropped. */
     private var generation = 0
     private var lastFrameAt = 0L
-    // Taking the picture by itself: since when text has stayed in view, when the camera went live,
-    // and the text of the last picture (so going live again doesn't take the same view at once).
-    private var textSince = 0L
-    private var noTextSince = 0L
-    private var liveSince = SystemClock.elapsedRealtime()
-    private var heldGrams: Set<String> = emptySet()
-    private var liveGrams: Set<String> = emptySet()
     private val ready = mutableSetOf<Language>()
     private val downloading = mutableSetOf<Language>()
     private var readJob: Job? = null
@@ -207,8 +200,8 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Every analysed camera frame's text, in the preview's own pixels. */
     /**
-     * A live frame. Nothing is drawn over the moving picture: once text has stayed in view for a
-     * moment the picture is taken, and that still is read and translated (see [capture]).
+     * A live frame. Nothing is drawn over the moving picture and nothing is translated: the
+     * translate button takes the picture, and that still is read and translated (see [capture]).
      */
     fun onFrame(blocks: List<SeenBlock>) {
         val s = _state.value
@@ -217,24 +210,9 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         if (now - lastFrameAt < MIN_FRAME_GAP_MS && blocks.isNotEmpty()) return
         lastFrameAt = now
         val pieces = piecesOf(blocks, s)
-        if (pieces.isEmpty()) {
-            textSince = 0L
-            if (noTextSince == 0L) noTextSince = now
-            // The camera has left the last picture's text: the next text may be taken again.
-            if (now - noTextSince >= REARM_MS) heldGrams = emptySet()
-        } else {
-            noTextSince = 0L
-            if (textSince == 0L) textSince = now
-            liveGrams = grams(pieces.joinToString(" ") { it.text })
-        }
         val seeing = pieces.isNotEmpty()
         if (seeing != s.seeing) _state.update { it.copy(seeing = seeing) }
-        if (seeing && c.settings.current.cameraAutoHold && now - textSince >= STEADY_MS && now - liveSince >= SETTLE_MS &&
-            (heldGrams.isEmpty() || similarity(heldGrams, liveGrams) < SAME_VIEW)
-        ) {
-            capture()
-            return
-        }
+        // Nothing is translated until the translate button is pressed.
         publish()
     }
 
@@ -243,7 +221,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         if (_state.value.frozen) return
         stopReading()
         resetPicture()
-        heldGrams = liveGrams
         _state.update {
             it.copy(frozen = true, held = true, translating = true, seeing = false, message = null, selectedId = null, document = false)
         }
@@ -259,7 +236,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
     fun showPhoto(blocks: List<SeenBlock>) {
         tracker.clear()
         tracker.update(piecesOf(blocks, _state.value), SystemClock.elapsedRealtime(), smooth = false)
-        if (blocks.isNotEmpty()) heldGrams = grams(blocks.joinToString(" ") { it.text })
         _state.update {
             it.copy(
                 message = when {
@@ -478,9 +454,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
             _state.update { it.copy(frozen = true) }
             return
         }
-        liveSince = SystemClock.elapsedRealtime()
-        textSince = 0L
-        noTextSince = 0L
         stopReading()
         resetPicture()
         _state.update {
@@ -567,7 +540,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
 
     private fun changeLanguages(auto: Boolean, from: Language, to: Language) {
         generation++
-        heldGrams = emptySet()
         entries.clear()
         pending.clear()
         shown.clear()
@@ -703,24 +675,6 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
         private const val MIN_LETTERS_TO_IDENTIFY = 12
         private const val TAG = "CameraTranslate"
         private const val SAVED_MAX_SIDE = 1600f
-        /** Text must stay in view this long, and the camera be live this long (to focus), before the picture is taken. */
-        private const val STEADY_MS = 350L
-        private const val SETTLE_MS = 600L
-        /** After this long without text the same view may be taken again. */
-        private const val REARM_MS = 400L
-        /** Above this, the text in view is taken to be the picture just held. */
-        private const val SAME_VIEW = 0.35f
-
-        /** Pairs of letters, ignoring spaces and case: a rough fingerprint of the text in view. */
-        fun grams(text: String): Set<String> {
-            val t = text.lowercase().filter { it.isLetterOrDigit() }
-            if (t.length < 2) return setOf(t)
-            return (0 until t.length - 1).mapTo(HashSet()) { t.substring(it, it + 2) }
-        }
-
-        fun similarity(a: Set<String>, b: Set<String>): Float =
-            if (a.isEmpty() || b.isEmpty()) 0f else a.count { it in b }.toFloat() / (a.size + b.size - a.count { it in b })
-
         /** Signs abroad are in the other person's language: detect, reading their script, into the owner's. */
         fun initialState(near: Language, far: Language) = CameraState(auto = true, from = far, to = near)
 
