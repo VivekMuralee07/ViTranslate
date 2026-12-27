@@ -9,6 +9,11 @@ export const DEFAULT_VISION_MODEL = 'gemini-flash-latest';
 /** Texts per Gemini call when translating a picture's text. */
 export const TEXTS_BATCH = 40;
 
+/** Fast models for translating a picture's text, tried in order (missing ones are skipped). */
+export const FAST_TEXT_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+export const TEXT_TIMEOUT_MS = 15000;
+export const TEXT_LAST_TIMEOUT_MS = 25000;
+
 const LANGUAGE_NAMES = {
   en: 'English', hi: 'Hindi', 'zh-TW': 'Traditional Chinese (Taiwan)', ja: 'Japanese', ko: 'Korean',
   es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', ar: 'Arabic', th: 'Thai',
@@ -127,31 +132,43 @@ export function pickFlashModel(models) {
 
 const isModelMissing = (err) => /not found|is not supported for generateContent|404/i.test(String(err?.message ?? err));
 
-export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }) {
+export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, textModels = FAST_TEXT_MODELS, ai = null, log = () => {} }) {
   // v1beta, like the conversation provider: the "-latest" model names live there.
   const client = ai ?? new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
   let current = model;
 
-  // Translating labels needs no long reasoning: thinking at full length over a timetable took minutes.
-  // Gemini 3 models take a thinking level, 2.5 models a budget; a model that refuses one gets the other.
-  let thinking = { thinkingLevel: 'MINIMAL' };
+  // Translating labels needs no long reasoning. Gemini 3 models take a thinking level, 2.5 models a
+  // budget; whatever a model refuses is remembered per model, and the call is made again without it.
+  const thinkingFor = new Map();
+  const firstThinking = (name) => (/gemini-2\./.test(name) ? { thinkingBudget: 0 } : { thinkingLevel: 'MINIMAL' });
   const thinkingRefused = (err) => /thinking/i.test(String(err?.message ?? err)) && /invalid|not supported|unsupported|400/i.test(String(err?.message ?? err));
 
-  async function call(params) {
-    const config = thinking ? { ...(params.config ?? {}), thinkingConfig: thinking } : params.config;
+  async function call(params, name, timeoutMs = 0) {
+    const thinking = thinkingFor.has(name) ? thinkingFor.get(name) : firstThinking(name);
+    const config = { ...(params.config ?? {}) };
+    if (thinking) config.thinkingConfig = thinking;
+    let timer;
+    if (timeoutMs) {
+      const controller = new AbortController();
+      timer = setTimeout(() => controller.abort(), timeoutMs);
+      config.abortSignal = controller.signal;
+    }
     try {
-      return await client.models.generateContent({ ...params, config, model: current });
+      return await client.models.generateContent({ ...params, config, model: name });
     } catch (err) {
+      if (config.abortSignal?.aborted) throw Object.assign(new Error(`${name} took longer than ${timeoutMs} ms`), { timedOut: true });
       if (!thinking || !thinkingRefused(err)) throw err;
-      thinking = thinking.thinkingLevel ? { thinkingBudget: 0 } : null;
-      return call(params);
+      thinkingFor.set(name, thinking.thinkingLevel ? { thinkingBudget: 0 } : null);
+      return call(params, name, timeoutMs);
+    } finally {
+      clearTimeout(timer);
     }
   }
 
   /** generateContent with the current model; if that model is gone, switches to an available Flash model once. */
   async function generate(params) {
     try {
-      return await call(params);
+      return await call(params, current);
     } catch (err) {
       if (!isModelMissing(err)) throw err;
       const listed = [];
@@ -160,8 +177,33 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
       const next = pickFlashModel(listed);
       if (!next || next === current) throw err;
       current = next;
-      return call(params);
+      return call(params, current);
     }
+  }
+
+  // Text translation must answer while the person is still looking at the picture: fast models
+  // first, each with a time limit; a model that is missing or slow is passed over for the next one,
+  // and the one that answered is tried first next time. The main model is the last resort.
+  let textOrder = [...new Set([...textModels, model])];
+  const skip = new Set();
+
+  async function generateText(params) {
+    let lastErr;
+    for (const name of textOrder.filter((n) => !skip.has(n))) {
+      const started = Date.now();
+      try {
+        const response = await call(params, name, name === model ? TEXT_LAST_TIMEOUT_MS : TEXT_TIMEOUT_MS);
+        log('info', 'texts model', { model: name, ms: Date.now() - started });
+        textOrder = [name, ...textOrder.filter((n) => n !== name)];
+        return response;
+      } catch (err) {
+        lastErr = err;
+        log('warn', 'texts model failed', { model: name, ms: Date.now() - started, error: String(err?.message ?? err).slice(0, 160) });
+        if (isModelMissing(err)) skip.add(name);
+        else if (!err?.timedOut && !/429|500|502|503|504|overloaded|unavailable|RESOURCE_EXHAUSTED/i.test(String(err?.message ?? err))) throw err;
+      }
+    }
+    throw lastErr ?? new Error('No model answered');
   }
 
   return {
@@ -209,7 +251,7 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
   };
 
   async function translateBatch({ texts, source, target, context = null }) {
-      const response = await generate({
+      const response = await generateText({
         contents: [{ role: 'user', parts: [{ text: textsPrompt({ texts, source, target, context }) }] }],
         config: { responseMimeType: 'application/json', responseJsonSchema: TEXTS_SCHEMA, temperature: 0.1 },
       });

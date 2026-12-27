@@ -334,8 +334,8 @@ test('switches model when the configured one is gone', async () => {
     },
   };
   const vision = createVision({ apiKey: 'x', ai });
-  assert.deepEqual((await vision.translateTexts({ texts: ['八堵'], target: 'en' })).translations, ['Badu']);
-  assert.deepEqual((await vision.translateTexts({ texts: ['八堵'], target: 'en' })).translations, ['Badu']);
+  assert.equal((await vision.explain({ text: '八堵', target: 'en' })).explanation, JSON.stringify({ translations: ['Badu'] }));
+  assert.equal((await vision.explain({ text: '八堵', target: 'en' })).explanation, JSON.stringify({ translations: ['Badu'] }));
   assert.deepEqual(used, ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash']);
 });
 
@@ -376,4 +376,33 @@ test('a model that refuses a thinking level gets a budget instead', async () => 
   const vision = createVision({ apiKey: 'x', ai });
   assert.deepEqual((await vision.translateTexts({ texts: ['瑞芳'], target: 'en' })).translations, ['Ruifang']);
   assert.deepEqual(seen, [{ thinkingLevel: 'MINIMAL' }, { thinkingBudget: 0 }]);
+});
+
+test('picture text goes to a fast model, passing over missing and slow ones', async () => {
+  const { createVision } = await import('../src/vision.js');
+  const used = [];
+  const ai = {
+    models: {
+      async generateContent(params) {
+        used.push(params.model);
+        if (params.model === 'lite-missing') throw new Error('404 models/lite-missing is not found');
+        if (params.model === 'lite-slow') {
+          return new Promise((_, reject) => params.config.abortSignal.addEventListener('abort', () => reject(new Error('aborted'))));
+        }
+        return { text: JSON.stringify({ translations: ['Shifen'] }) };
+      },
+    },
+  };
+  const { TEXT_TIMEOUT_MS } = await import('../src/vision.js');
+  assert.ok(TEXT_TIMEOUT_MS <= 25000);
+  const vision = createVision({ apiKey: 'x', ai, textModels: ['lite-missing', 'lite-slow', 'lite-good'] });
+  const realSetTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...a) => realSetTimeout(fn, Math.min(ms, 20), ...a);
+  try {
+    assert.deepEqual((await vision.translateTexts({ texts: ['十分'], target: 'en' })).translations, ['Shifen']);
+    assert.deepEqual((await vision.translateTexts({ texts: ['十分'], target: 'en' })).translations, ['Shifen']);
+  } finally {
+    globalThis.setTimeout = realSetTimeout;
+  }
+  assert.deepEqual(used, ['lite-missing', 'lite-slow', 'lite-good', 'lite-good']);
 });
