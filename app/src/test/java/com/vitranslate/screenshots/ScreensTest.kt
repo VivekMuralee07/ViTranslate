@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 
 import androidx.compose.ui.Alignment
 
@@ -92,12 +93,12 @@ class ScreensTest {
      * (spinners, the breathing mic ring) cannot keep the renderer from settling.
      */
     /** [screen] also captures popups such as drop-down menus. */
-    private fun shot(name: String, screen: Boolean = false, content: @Composable () -> Unit) {
+    private fun shot(name: String, screen: Boolean = false, palette: com.vitranslate.ui.theme.Palette = com.vitranslate.ui.theme.Palette.LAPIS, content: @Composable () -> Unit) {
         compose.mainClock.autoAdvance = false
         var dark by mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                ViTranslateTheme(darkTheme = dark, content = content)
+                ViTranslateTheme(darkTheme = dark, palette = palette, content = content)
             }
         }
         for (d in listOf(false, true)) {
@@ -435,7 +436,7 @@ class ScreensTest {
     private fun HomeShot(tab: com.vitranslate.ui.home.HomeTab = com.vitranslate.ui.home.HomeTab.TEXT, text: com.vitranslate.ui.text.TextState) {
         com.vitranslate.ui.home.HomeContent(
             tab = tab, onTab = {}, onPhrases = {}, onSettings = {},
-            text = { m -> com.vitranslate.ui.text.TextTranslateContent(text, com.vitranslate.ui.text.TextActions(), m) },
+            text = { m -> com.vitranslate.ui.text.TextTranslateContent(text, com.vitranslate.ui.text.TextActions(onConversation = {}, onCamera = {}, onPhrases = {}), m) },
             history = { m ->
                 val now = 1_766_246_400_000L
                 Box(m) {
@@ -446,6 +447,34 @@ class ScreensTest {
                 }
             },
         )
+    }
+
+    // The home screen in each curated theme, light and dark.
+    @Test fun themeMidnight() = shot("theme-midnight", palette = com.vitranslate.ui.theme.Palette.MIDNIGHT) { HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second, recent = recents)) }
+    @Test fun themeEmerald() = shot("theme-emerald", palette = com.vitranslate.ui.theme.Palette.EMERALD) { HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second, recent = recents)) }
+    @Test fun themeSunset() = shot("theme-sunset", palette = com.vitranslate.ui.theme.Palette.SUNSET) { HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second, recent = recents)) }
+    @Test fun themeRose() = shot("theme-rose", palette = com.vitranslate.ui.theme.Palette.ROSE) { HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second, recent = recents)) }
+    @Test fun themeGraphite() = shot("theme-graphite", palette = com.vitranslate.ui.theme.Palette.GRAPHITE) { HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second, recent = recents)) }
+
+    @Test fun settingsTheme() = shot("settings-theme") { SettingsShot(SettingsTab.THEME) }
+
+    /** The launcher icon as the phone shows it (a circle mask) and as a themed icon. */
+    @Test fun icon() = shot("icon") {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) {
+            androidx.compose.foundation.layout.Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(28.dp)) {
+                Box(Modifier.size(140.dp).then(Modifier.clip(androidx.compose.foundation.shape.CircleShape))) {
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.vitranslate.R.drawable.ic_launcher_background), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(com.vitranslate.R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                }
+                Box(Modifier.size(140.dp).then(Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(MaterialTheme.colorScheme.primaryContainer))) {
+                    androidx.compose.foundation.Image(
+                        androidx.compose.ui.res.painterResource(com.vitranslate.R.drawable.ic_launcher_monochrome), null, Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.onPrimaryContainer),
+                    )
+                }
+            }
+        }
     }
 
     @Test fun homeEmpty() = shot("home") {

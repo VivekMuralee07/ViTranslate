@@ -128,8 +128,9 @@ fun TranscriptContent(
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    com.vitranslate.ui.theme.Backdrop {
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             TopAppBar(
                 title = {
@@ -150,7 +151,7 @@ fun TranscriptContent(
                     IconButton(onClick = onShare) { Icon(Icons.Default.IosShare, "Export as text") }
                     IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, "Delete") }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
             )
         },
     ) { padding ->
@@ -161,6 +162,7 @@ fun TranscriptContent(
         ) {
             items(lines, key = { it.id }) { u -> TranscriptBubble(u, onPlay) }
         }
+    }
     }
 }
 

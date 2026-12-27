@@ -62,6 +62,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import com.vitranslate.ui.theme.LocalGlass
+import com.vitranslate.ui.theme.glass
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -91,6 +98,10 @@ class TextActions(
     val onRecent: (RecentTranslation) -> Unit = {},
     val onRemoveRecent: (RecentTranslation) -> Unit = {},
     val onClearRecent: () -> Unit = {},
+    /** Quick actions on the empty page; each tile shows only when it is set. */
+    val onConversation: (() -> Unit)? = null,
+    val onCamera: (() -> Unit)? = null,
+    val onPhrases: (() -> Unit)? = null,
 )
 
 /** The Text page without the phone: language buttons, the input card, the result and Recent. */
@@ -114,13 +125,15 @@ fun TextTranslateContent(state: TextState, actions: TextActions, modifier: Modif
     Column(modifier.fillMaxSize()) {
         LanguageBar(state.from, state.to, actions, Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         if (!state.hasInput) {
-            InputCard(state, actions, canPaste, Modifier.padding(horizontal = 12.dp).weight(if (state.recent.isEmpty()) 1f else 0.55f).fillMaxWidth())
-            if (state.recent.isNotEmpty()) RecentList(state.recent, actions, Modifier.weight(0.45f))
+            InputCard(state, actions, canPaste, Modifier.padding(horizontal = 14.dp).weight(if (state.recent.isEmpty()) 1f else 0.5f).fillMaxWidth())
+            QuickActions(actions, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp))
+            if (state.recent.isNotEmpty()) RecentList(state.recent, actions, Modifier.weight(0.5f))
+            else Spacer(Modifier.size(12.dp))
         } else {
             LazyColumn(
                 Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 item { InputCard(state, actions, canPaste, Modifier.fillMaxWidth().heightIn(min = 170.dp)) }
                 item { ResultCard(state, actions) }
@@ -135,11 +148,16 @@ private fun LanguageBar(from: Language, to: Language, actions: TextActions, modi
     val angle by animateFloatAsState(turns * 180f, label = "swap")
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         LanguageButton(from, to, "Translate from", actions.onFrom, Modifier.weight(1f))
-        IconButton(
-            onClick = { turns += 1f; actions.onSwap() },
-            modifier = Modifier.padding(horizontal = 6.dp).size(48.dp),
+        Box(
+            Modifier
+                .padding(horizontal = 8.dp)
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(LocalGlass.current.accent)
+                .clickable(onClickLabel = "Swap languages") { turns += 1f; actions.onSwap() },
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Default.SwapHoriz, "Swap languages", Modifier.size(28.dp).rotate(angle))
+            Icon(Icons.Default.SwapHoriz, "Swap languages", Modifier.size(26.dp).rotate(angle), tint = MaterialTheme.colorScheme.onPrimary)
         }
         LanguageButton(to, from, "Translate into", actions.onTo, Modifier.weight(1f))
     }
@@ -153,10 +171,9 @@ private fun LanguageButton(selected: Language, other: Language, role: String, on
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = 64.dp)
-                .clip(RoundedCornerShape(28.dp))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .heightIn(min = 60.dp)
+                .glass(RoundedCornerShape(30.dp), elevated = false)
+                .clip(RoundedCornerShape(30.dp))
                 .clickable(onClickLabel = "$role: change language") { open = true }
                 .semantics { contentDescription = "$role ${selected.englishName}" }
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -217,8 +234,8 @@ private fun InputCard(state: TextState, actions: TextActions, canPaste: Boolean,
     val colors = MaterialTheme.colorScheme
     Box(
         modifier
-            .clip(RoundedCornerShape(36.dp))
-            .background(Brush.verticalGradient(listOf(colors.surfaceContainerHigh, colors.surfaceContainer)))
+            .glass(RoundedCornerShape(32.dp))
+            .clip(RoundedCornerShape(32.dp))
             .animateContentSize(),
     ) {
         Column(
@@ -270,8 +287,9 @@ private fun InputCard(state: TextState, actions: TextActions, canPaste: Boolean,
                     Surface(
                         onClick = actions.onPaste,
                         shape = CircleShape,
-                        color = colors.surfaceContainerLowest,
-                        modifier = Modifier.padding(end = 8.dp),
+                        color = colors.primary.copy(alpha = 0.10f),
+                        contentColor = colors.primary,
+                        modifier = Modifier.padding(end = 10.dp),
                     ) {
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.ContentPaste, null, Modifier.size(18.dp))
@@ -280,12 +298,11 @@ private fun InputCard(state: TextState, actions: TextActions, canPaste: Boolean,
                         }
                     }
                 }
-                FilledIconButton(
+                GlowButton(
                     onClick = actions.onMic,
-                    modifier = Modifier.size(if (state.hasInput) 48.dp else 64.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                    size = if (state.hasInput) 48.dp else 64.dp,
                 ) {
-                    Icon(Icons.Default.Mic, "Speak in ${state.from.englishName}", Modifier.size(if (state.hasInput) 24.dp else 30.dp))
+                    Icon(Icons.Default.Mic, "Speak in ${state.from.englishName}", Modifier.size(if (state.hasInput) 24.dp else 30.dp), tint = colors.onPrimary)
                 }
             }
         }
@@ -295,21 +312,28 @@ private fun InputCard(state: TextState, actions: TextActions, canPaste: Boolean,
 @Composable
 private fun ResultCard(state: TextState, actions: TextActions) {
     val colors = MaterialTheme.colorScheme
+    val glass = LocalGlass.current
+    val on = colors.onPrimary
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(36.dp))
-            .background(colors.primaryContainer)
+            .shadow(18.dp, RoundedCornerShape(32.dp), ambientColor = colors.primary, spotColor = colors.primary.copy(alpha = 0.5f))
+            .clip(RoundedCornerShape(32.dp))
+            .background(glass.accent)
+            .drawBehind {
+                // A soft sheen across the top, like light on glass.
+                drawRect(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.16f), androidx.compose.ui.graphics.Color.Transparent), endY = size.height * 0.5f))
+            }
             .padding(start = 24.dp, end = 12.dp, top = 18.dp, bottom = 8.dp)
             .animateContentSize(),
     ) {
-        Text(state.to.englishName, style = MaterialTheme.typography.labelLarge, color = colors.onPrimaryContainer.copy(alpha = 0.75f))
+        Text(state.to.englishName, style = MaterialTheme.typography.labelLarge, color = on.copy(alpha = 0.8f))
         Spacer(Modifier.size(6.dp))
         val text = state.translated
         when {
             state.error != null -> {
-                Text(state.error, style = MaterialTheme.typography.bodyLarge, color = colors.error)
-                TextButton(onClick = actions.onRetry) { Text("Try again") }
+                Text(state.error, style = MaterialTheme.typography.bodyLarge, color = on)
+                TextButton(onClick = actions.onRetry) { Text("Try again", color = on) }
             }
             state.downloading != null -> Busy("Getting ${state.downloading.englishName} for offline translation (about 30 MB, once)…")
             text == null -> Busy("Translating…")
@@ -317,7 +341,7 @@ private fun ResultCard(state: TextState, actions: TextActions) {
                 Text(
                     text,
                     style = TextStyle(fontSize = sizeFor(text), lineHeight = sizeFor(text) * 1.25f, fontFamily = MaterialTheme.typography.headlineMedium.fontFamily),
-                    color = colors.onPrimaryContainer,
+                    color = on,
                     modifier = Modifier.padding(end = 12.dp),
                 )
                 ResultActions(state, actions)
@@ -329,15 +353,15 @@ private fun ResultCard(state: TextState, actions: TextActions) {
 @Composable
 private fun ColumnScope.Busy(text: String) {
     Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
         Spacer(Modifier.width(12.dp))
-        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimary)
     }
 }
 
 @Composable
 private fun ResultActions(state: TextState, actions: TextActions) {
-    val tint = MaterialTheme.colorScheme.onPrimaryContainer
+    val tint = MaterialTheme.colorScheme.onPrimary
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = { state.translated?.let { actions.onSpeak(it, state.to) } }) {
             Icon(Icons.AutoMirrored.Filled.VolumeUp, "Listen in ${state.to.englishName}", tint = tint)
@@ -370,7 +394,7 @@ private fun RecentList(recent: List<RecentTranslation>, actions: TextActions, mo
             Text("Recent", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             TextButton(onClick = actions.onClearRecent) { Text("Clear") }
         }
-        LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(recent, key = { "${it.from.code}|${it.to.code}|${it.source}" }) { r -> RecentRow(r, actions) }
         }
     }
@@ -378,24 +402,84 @@ private fun RecentList(recent: List<RecentTranslation>, actions: TextActions, mo
 
 @Composable
 private fun RecentRow(r: RecentTranslation, actions: TextActions) {
-    Surface(
-        onClick = { actions.onRecent(r) },
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .glass(shape, elevated = false)
+            .clip(shape)
+            .clickable(onClickLabel = "Bring back this translation") { actions.onRecent(r) },
     ) {
-        Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    LanguageChip(r.from.englishName, MaterialTheme.colorScheme.primary)
+                    Text("  →  ", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LanguageChip(r.to.englishName, MaterialTheme.colorScheme.tertiary)
+                }
+                Spacer(Modifier.size(6.dp))
                 Text(r.source, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(r.translated, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(
-                    "${r.from.englishName} → ${r.to.englishName}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Text(r.translated, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             IconButton(onClick = { actions.onRemoveRecent(r) }) {
                 Icon(Icons.Default.Close, "Remove from recent", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** A round button filled with the palette's gradient, with a soft glow under it. */
+@Composable
+private fun GlowButton(onClick: () -> Unit, size: androidx.compose.ui.unit.Dp, content: @Composable () -> Unit) {
+    val primary = MaterialTheme.colorScheme.primary
+    Box(
+        Modifier
+            .size(size)
+            .shadow(14.dp, CircleShape, ambientColor = primary, spotColor = primary)
+            .clip(CircleShape)
+            .background(LocalGlass.current.accent)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+@Composable
+private fun LanguageChip(text: String, color: androidx.compose.ui.graphics.Color) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        modifier = Modifier.clip(CircleShape).background(color.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
+/** Shortcuts to the other ways of translating, as glass tiles with a gradient icon. */
+@Composable
+private fun QuickActions(actions: TextActions, modifier: Modifier = Modifier) {
+    val tiles = listOfNotNull(
+        actions.onConversation?.let { Triple("Conversation", Icons.Default.Forum, it) },
+        actions.onCamera?.let { Triple("Camera", Icons.Default.PhotoCamera, it) },
+        actions.onPhrases?.let { Triple("Phrases", Icons.Default.Style, it) },
+    )
+    if (tiles.isEmpty()) return
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.forEach { (label, icon, go) ->
+            val shape = RoundedCornerShape(22.dp)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .glass(shape, elevated = false)
+                    .clip(shape)
+                    .clickable(onClickLabel = label, onClick = go)
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(LocalGlass.current.accent),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimary) }
+                Spacer(Modifier.size(6.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }
     }

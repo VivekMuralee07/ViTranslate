@@ -61,6 +61,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.vitranslate.ui.theme.glass
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextAlign
@@ -112,12 +113,16 @@ fun HistoryScreen(onOpen: (Long) -> Unit, onOpenScan: (Long) -> Unit, onBack: ((
     val query by vm.query.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    HistoryContent(conversations, onOpen, onBack, scans = scans, onOpenScan = onOpenScan, query = query, onQuery = { vm.query.value = it }, onExportAll = {
-        scope.launch {
-            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.exportAll())
-            context.startActivity(Intent.createChooser(send, "Export all conversations"))
-        }
-    })
+    // As a tab it sits on the home's backdrop; opened on its own it brings one.
+    val content = @Composable {
+        HistoryContent(conversations, onOpen, onBack, scans = scans, onOpenScan = onOpenScan, query = query, onQuery = { vm.query.value = it }, onExportAll = {
+            scope.launch {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, vm.exportAll())
+                context.startActivity(Intent.createChooser(send, "Export all conversations"))
+            }
+        })
+    }
+    if (onBack == null) content() else com.vitranslate.ui.theme.Backdrop { content() }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,7 +143,7 @@ fun HistoryContent(
     val insets = if (onBack == null) WindowInsets(0) else ScaffoldDefaults.contentWindowInsets
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         contentWindowInsets = insets,
         topBar = {
             com.vitranslate.ui.components.TitleBar(
@@ -151,7 +156,10 @@ fun HistoryContent(
                     }
                 },
                 scrollBehavior = scroll,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                ),
             )
         },
     ) { padding ->
@@ -210,8 +218,8 @@ private fun ScanRow(scans: List<ScanEntity>, onOpen: (Long) -> Unit) {
                 Surface(
                     onClick = { onOpen(scan.id) },
                     shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    modifier = Modifier.width(150.dp),
+                    color = androidx.compose.ui.graphics.Color.Transparent,
+                    modifier = Modifier.width(150.dp).glass(MaterialTheme.shapes.large),
                 ) {
                     Column {
                         val thumb by produceState<ImageBitmap?>(null, scan.imagePath) {
@@ -291,8 +299,8 @@ private fun SummaryCard(c: ConversationSummary, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth(),
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier.fillMaxWidth().glass(MaterialTheme.shapes.large),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

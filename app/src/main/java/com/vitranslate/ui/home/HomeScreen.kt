@@ -1,7 +1,11 @@
 package com.vitranslate.ui.home
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawBehind
+import com.vitranslate.ui.theme.Backdrop
+import com.vitranslate.ui.theme.LocalGlass
+import com.vitranslate.ui.theme.glass
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -117,7 +121,7 @@ fun HomeContent(
             }
         },
     ) {
-        Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+        Backdrop {
             if (com.vitranslate.ui.components.isLandscape()) {
                 // On its side the tabs move to a rail on the left, so the page keeps its height.
                 Row(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding()) {
@@ -137,7 +141,7 @@ fun HomeContent(
                         }
                     }
                 }
-                return@Surface
+                return@Backdrop
             }
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 TopBar(onMenu = { scope.launch { drawer.open() } }, onSettings = onSettings)
@@ -193,8 +197,8 @@ private fun TabRail(tab: HomeTab, onTab: (HomeTab) -> Unit, onMenu: () -> Unit, 
         modifier
             .fillMaxHeight()
             .width(84.dp)
+            .glass(RoundedCornerShape(28.dp))
             .clip(RoundedCornerShape(28.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -202,14 +206,15 @@ private fun TabRail(tab: HomeTab, onTab: (HomeTab) -> Unit, onMenu: () -> Unit, 
         IconButton(onClick = onMenu) { Icon(Icons.Default.Menu, "Menu") }
         HomeTab.entries.forEach { t ->
             val selected = t == tab
-            val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, label = "railBg")
-            val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+            val glow by animateFloatAsState(if (selected) 1f else 0f, label = "railGlow")
+            val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+            val accent = LocalGlass.current.accent
             Column(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(bg)
+                    .drawBehind { if (glow > 0f) drawRect(accent, alpha = glow) }
                     .semantics {
                         this.selected = selected
                         role = Role.Tab
@@ -231,20 +236,21 @@ private fun TabBar(tab: HomeTab, onTab: (HomeTab) -> Unit, modifier: Modifier = 
     Row(
         modifier
             .fillMaxWidth()
+            .glass(RoundedCornerShape(32.dp))
             .clip(RoundedCornerShape(32.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(6.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         HomeTab.entries.forEach { t ->
             val selected = t == tab
-            val bg by animateColorAsState(if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent, label = "tabBg")
-            val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+            val glow by animateFloatAsState(if (selected) 1f else 0f, label = "tabGlow")
+            val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+            val accent = LocalGlass.current.accent
             Column(
                 Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(bg)
+                    .drawBehind { if (glow > 0f) drawRect(accent, alpha = glow) }
                     .semantics {
                         this.selected = selected
                         role = Role.Tab

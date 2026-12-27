@@ -21,7 +21,12 @@ import com.vitranslate.ui.containerViewModel
 
 /** The Text page, wired to the phone: speech input, the clipboard and sharing. */
 @Composable
-fun TextTranslatePage(modifier: Modifier = Modifier) {
+fun TextTranslatePage(
+    modifier: Modifier = Modifier,
+    onConversation: (() -> Unit)? = null,
+    onCamera: (() -> Unit)? = null,
+    onPhrases: (() -> Unit)? = null,
+) {
     val vm = containerViewModel { TextTranslateViewModel(it) }
     val state by vm.state.collectAsState()
     val context = LocalContext.current
@@ -76,6 +81,9 @@ fun TextTranslatePage(modifier: Modifier = Modifier) {
         onRecent = vm::useRecent,
         onRemoveRecent = vm::removeRecent,
         onClearRecent = vm::clearRecent,
+        onConversation = onConversation,
+        onCamera = onCamera,
+        onPhrases = onPhrases,
     )
     TextTranslateContent(state, actions, modifier)
     val translated = state.translated
