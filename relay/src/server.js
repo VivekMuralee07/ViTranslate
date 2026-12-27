@@ -152,7 +152,7 @@ if (isMain) {
     process.exit(1);
   }
   const vision = process.env.GEMINI_API_KEY
-    ? createVision({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_VISION_MODEL || undefined })
+    ? createVision({ apiKey: process.env.GEMINI_API_KEY, model: process.env.GEMINI_VISION_MODEL || undefined, log: defaultLog })
     : null;
   const relay = createRelay({ token: process.env.RELAY_TOKEN, providers, vision });
   const port = await relay.listen(Number(process.env.PORT ?? 8080));
