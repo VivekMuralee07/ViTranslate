@@ -10,7 +10,9 @@ export const DEFAULT_VISION_MODEL = 'gemini-flash-latest';
 export const TEXTS_BATCH = 40;
 
 /** Fast models for translating a picture's text, tried in order (missing ones are skipped). */
-export const FAST_TEXT_MODELS = ['gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+export const FAST_TEXT_MODELS = ['gemini-flash-lite-latest'];
+/** Pauses before asking a busy model again. */
+export const TEXT_BUSY_DELAYS_MS = [700, 1500];
 export const TEXT_TIMEOUT_MS = 15000;
 export const TEXT_LAST_TIMEOUT_MS = 25000;
 
@@ -130,6 +132,21 @@ export function pickFlashModel(models) {
   return usable[0] ?? null;
 }
 
+/**
+ * Fast models for translating short texts, best first, from the service's own model list: Flash-Lite
+ * models (newest first), then Flash models; stable before preview. Pure apart from the list, for tests.
+ */
+export function rankTextModels(models) {
+  const names = models
+    .filter((m) => typeof m?.name === 'string')
+    .filter((m) => !Array.isArray(m.supportedActions) || m.supportedActions.includes('generateContent'))
+    .map((m) => m.name.replace(/^models\//, ''))
+    .filter((n) => /^gemini-.*flash/.test(n) && !/(live|tts|image|audio|embedding|thinking|exp|computer|native)/.test(n));
+  const version = (n) => Number((n.match(/gemini-(\d+(?:\.\d+)?)/) ?? [])[1] ?? (/latest/.test(n) ? 99 : 0));
+  const score = (n) => (/lite/.test(n) ? 0 : 2) + (/preview/.test(n) ? 1 : 0);
+  return [...new Set(names)].sort((a, b) => score(a) - score(b) || version(b) - version(a) || a.length - b.length);
+}
+
 const isModelMissing = (err) => /not found|is not supported for generateContent|404/i.test(String(err?.message ?? err));
 
 export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, textModels = FAST_TEXT_MODELS, ai = null, log = () => {} }) {
@@ -181,26 +198,57 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, textModels 
     }
   }
 
-  // Text translation must answer while the person is still looking at the picture: fast models
-  // first, each with a time limit; a model that is missing or slow is passed over for the next one,
-  // and the one that answered is tried first next time. The main model is the last resort.
-  let textOrder = [...new Set([...textModels, model])];
+  // Text translation must answer while the person is still looking at the picture. The candidates
+  // come from the service's model list (names are retired often): Flash-Lite first, then Flash. A
+  // busy model (503/429) is asked again after a moment; a missing one is dropped; a slow one is passed
+  // over. The one that answered is tried first next time. The main model is the last resort.
+  let textOrder = null;
+  let listedAt = 0;
   const skip = new Set();
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const isBusy = (err) => /429|500|502|503|504|overloaded|unavailable|high demand|RESOURCE_EXHAUSTED/i.test(String(err?.message ?? err));
+
+  async function textCandidates() {
+    if (!textOrder || Date.now() - listedAt > 6 * 3600_000) {
+      let ranked = [];
+      try {
+        const listed = [];
+        const pager = await client.models.list();
+        for await (const m of pager) listed.push(m);
+        ranked = rankTextModels(listed).slice(0, 4);
+      } catch (err) {
+        log('warn', 'listing models failed', { error: String(err?.message ?? err).slice(0, 160) });
+      }
+      const keep = textOrder?.[0] && !skip.has(textOrder[0]) ? [textOrder[0]] : [];
+      textOrder = [...new Set([...keep, ...textModels, ...ranked].filter((n) => n !== model)), model];
+      listedAt = Date.now();
+      log('info', 'texts models', { order: textOrder });
+    }
+    return textOrder.filter((n) => !skip.has(n));
+  }
 
   async function generateText(params) {
     let lastErr;
-    for (const name of textOrder.filter((n) => !skip.has(n))) {
-      const started = Date.now();
-      try {
-        const response = await call(params, name, name === model ? TEXT_LAST_TIMEOUT_MS : TEXT_TIMEOUT_MS);
-        log('info', 'texts model', { model: name, ms: Date.now() - started });
-        textOrder = [name, ...textOrder.filter((n) => n !== name)];
-        return response;
-      } catch (err) {
-        lastErr = err;
-        log('warn', 'texts model failed', { model: name, ms: Date.now() - started, error: String(err?.message ?? err).slice(0, 160) });
-        if (isModelMissing(err)) skip.add(name);
-        else if (!err?.timedOut && !/429|500|502|503|504|overloaded|unavailable|RESOURCE_EXHAUSTED/i.test(String(err?.message ?? err))) throw err;
+    for (const name of await textCandidates()) {
+      const last = name === model;
+      for (let attempt = 0; attempt < (last ? 1 : 3); attempt++) {
+        const started = Date.now();
+        try {
+          const response = await call(params, name, last ? TEXT_LAST_TIMEOUT_MS : TEXT_TIMEOUT_MS);
+          log('info', 'texts model', { model: name, ms: Date.now() - started, attempt });
+          textOrder = [name, ...textOrder.filter((n) => n !== name)];
+          return response;
+        } catch (err) {
+          lastErr = err;
+          log('warn', 'texts model failed', { model: name, ms: Date.now() - started, attempt, error: String(err?.message ?? err).slice(0, 160) });
+          if (isModelMissing(err)) {
+            skip.add(name);
+            break;
+          }
+          if (err?.timedOut) break;
+          if (!isBusy(err)) throw err;
+          await wait(TEXT_BUSY_DELAYS_MS[attempt] ?? 1500);
+        }
       }
     }
     throw lastErr ?? new Error('No model answered');
@@ -233,8 +281,12 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, textModels 
         const context = [...new Set(texts)].filter((t) => !/^[\d\s:：.\-]+$/.test(t)).slice(0, 120);
         const batches = [];
         for (let i = 0; i < texts.length; i += TEXTS_BATCH) batches.push(texts.slice(i, i + TEXTS_BATCH));
-        const parts = await Promise.all(batches.map((batch) => translateBatch({ texts: batch, source, target, context })));
-        return { translations: parts.flatMap((p) => p.translations) };
+        const parts = await Promise.allSettled(batches.map((batch) => translateBatch({ texts: batch, source, target, context })));
+        if (parts.every((p) => p.status === 'rejected')) throw parts[0].reason;
+        // A batch that failed comes back as nulls: the app keeps its own translation for those.
+        const translations = parts.flatMap((p, i) => (p.status === 'fulfilled' ? p.value.translations : batches[i].map(() => null)));
+        const missing = translations.filter((t) => t === null).length;
+        return missing ? { translations, missing } : { translations };
       }
       return translateBatch({ texts, source, target });
     },

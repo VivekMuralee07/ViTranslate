@@ -341,11 +341,15 @@ class CameraTranslateViewModel(private val c: AppContainer) : ViewModel() {
                     if (gen != generation) return@onSuccess
                     keys.forEachIndexed { i, key ->
                         val old = entries[key] ?: return@forEachIndexed
-                        val t = ChineseScript.forReader(out[i].trim(), s.to)
+                        val got = out[i] ?: return@forEachIndexed
+                        val t = ChineseScript.forReader(got.trim(), s.to)
                         val untouched = t == old.text.trim()
                         entries[key] = Entry(old.text, old.source, t, untouched = untouched && old.untouched, prices = old.prices, online = true)
                     }
                     shown.clear()
+                    if (out.any { it == null }) {
+                        _state.update { it.copy(message = "Some lines show the offline translation: the online service was busy. Tap ↻ to try again.") }
+                    }
                 }
                 .onFailure { e ->
                     Log.w(TAG, "translating in context failed", e)
