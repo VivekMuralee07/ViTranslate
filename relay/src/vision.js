@@ -6,6 +6,9 @@ import { GoogleGenAI } from '@google/genai';
 
 export const DEFAULT_VISION_MODEL = 'gemini-flash-latest';
 
+/** Texts per Gemini call when translating a picture's text. */
+export const TEXTS_BATCH = 40;
+
 const LANGUAGE_NAMES = {
   en: 'English', hi: 'Hindi', 'zh-TW': 'Traditional Chinese (Taiwan)', ja: 'Japanese', ko: 'Korean',
   es: 'Spanish', fr: 'French', de: 'German', it: 'Italian', ar: 'Arabic', th: 'Thai',
@@ -67,16 +70,21 @@ const TEXTS_SCHEMA = {
 };
 
 /** The pieces of text read from one picture, translated together so each has the others as context. */
-export function textsPrompt({ texts, source, target }) {
+export function textsPrompt({ texts, source, target, context = null }) {
   const from = source && source !== 'auto' ? ` from ${languageName(source)}` : '';
   const list = texts.map((t, i) => `${i + 1}. ${JSON.stringify(t)}`).join('\n');
+  const around = context?.length
+    ? `Other text on the same photo, for context only (do not translate it): ${context.map((t) => JSON.stringify(t)).join(', ')}\n`
+    : '';
   return (
+    around +
     `These ${texts.length} pieces of text were read, in order, from one photo of a sign, menu, timetable, label or screen. ` +
     `Translate each one${from} into ${languageName(target)}, using the other pieces as context for what the place is.\n` +
     `- Keep numbers, times, dates, prices, train and platform numbers, and codes exactly.\n` +
     `- Use the official or commonly used romanised names for places and stations (for example 八堵 Badu, 猴硐 Houtong, 瑞芳 Ruifang, 菁桐 Jingtong), not the meaning of their characters.\n` +
     `- Use the usual terms for the context (for example 區間 on a Taiwan Railway board is "Local", 月台 "Platform", 開往 "Bound for").\n` +
-    `- Keep short labels short; a table cell stays a few words.\n` +
+    `- Keep short labels short; a table cell stays a few words. The reader may have misread a character; give the name it must have been.\n` +
+    `- Keep marks such as ▲ △ ※ in front of the translation.\n` +
     `- If a piece already contains its ${languageName(target)} wording (a bilingual sign), give that wording, corrected if it was misread.\n` +
     `- If a piece is already entirely in ${languageName(target)}, return it unchanged.\n` +
     `Return JSON {"translations": [...]} with exactly ${texts.length} strings, in the same order.\n\n${list}`
@@ -124,10 +132,26 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
   const client = ai ?? new GoogleGenAI({ apiKey, httpOptions: { apiVersion: 'v1beta' } });
   let current = model;
 
+  // Translating labels needs no long reasoning: thinking at full length over a timetable took minutes.
+  // Gemini 3 models take a thinking level, 2.5 models a budget; a model that refuses one gets the other.
+  let thinking = { thinkingLevel: 'MINIMAL' };
+  const thinkingRefused = (err) => /thinking/i.test(String(err?.message ?? err)) && /invalid|not supported|unsupported|400/i.test(String(err?.message ?? err));
+
+  async function call(params) {
+    const config = thinking ? { ...(params.config ?? {}), thinkingConfig: thinking } : params.config;
+    try {
+      return await client.models.generateContent({ ...params, config, model: current });
+    } catch (err) {
+      if (!thinking || !thinkingRefused(err)) throw err;
+      thinking = thinking.thinkingLevel ? { thinkingBudget: 0 } : null;
+      return call(params);
+    }
+  }
+
   /** generateContent with the current model; if that model is gone, switches to an available Flash model once. */
   async function generate(params) {
     try {
-      return await client.models.generateContent({ ...params, model: current });
+      return await call(params);
     } catch (err) {
       if (!isModelMissing(err)) throw err;
       const listed = [];
@@ -136,7 +160,7 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
       const next = pickFlashModel(listed);
       if (!next || next === current) throw err;
       current = next;
-      return client.models.generateContent({ ...params, model: current });
+      return call(params);
     }
   }
 
@@ -161,19 +185,16 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
     },
 
     async translateTexts({ texts, source, target }) {
-      const response = await generate({
-        contents: [{ role: 'user', parts: [{ text: textsPrompt({ texts, source, target }) }] }],
-        config: { responseMimeType: 'application/json', responseJsonSchema: TEXTS_SCHEMA, temperature: 0.1 },
-      });
-      let parsed;
-      try {
-        parsed = JSON.parse(response.text ?? '');
-      } catch {
-        throw new Error('The service sent an unreadable answer');
+      // A timetable has well over a hundred cells: answered in batches at the same time, it comes
+      // back in seconds. Each batch carries the whole board's labels as context.
+      if (texts.length > TEXTS_BATCH) {
+        const context = [...new Set(texts)].filter((t) => !/^[\d\s:：.\-]+$/.test(t)).slice(0, 120);
+        const batches = [];
+        for (let i = 0; i < texts.length; i += TEXTS_BATCH) batches.push(texts.slice(i, i + TEXTS_BATCH));
+        const parts = await Promise.all(batches.map((batch) => translateBatch({ texts: batch, source, target, context })));
+        return { translations: parts.flatMap((p) => p.translations) };
       }
-      const out = Array.isArray(parsed?.translations) ? parsed.translations : [];
-      if (out.length !== texts.length) throw new Error(`Expected ${texts.length} translations, got ${out.length}`);
-      return { translations: out.map((t, i) => (typeof t === 'string' && t.trim() ? t.trim() : texts[i])) };
+      return translateBatch({ texts, source, target });
     },
 
     async explain({ text, source, target }) {
@@ -186,4 +207,20 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, ai = null }
       return { explanation };
     },
   };
+
+  async function translateBatch({ texts, source, target, context = null }) {
+      const response = await generate({
+        contents: [{ role: 'user', parts: [{ text: textsPrompt({ texts, source, target, context }) }] }],
+        config: { responseMimeType: 'application/json', responseJsonSchema: TEXTS_SCHEMA, temperature: 0.1 },
+      });
+      let parsed;
+      try {
+        parsed = JSON.parse(response.text ?? '');
+      } catch {
+        throw new Error('The service sent an unreadable answer');
+      }
+      const out = Array.isArray(parsed?.translations) ? parsed.translations : [];
+      if (out.length !== texts.length) throw new Error(`Expected ${texts.length} translations, got ${out.length}`);
+      return { translations: out.map((t, i) => (typeof t === 'string' && t.trim() ? t.trim() : texts[i])) };
+  }
 }
