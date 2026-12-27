@@ -212,6 +212,17 @@ fun CameraTranslateScreen(onBack: () -> Unit) {
         }
     }
 
+    // Turning the phone: a held picture's translations were placed for the old shape of the
+    // screen, so go back to the live camera rather than show them in the wrong places.
+    val orientation = androidx.compose.ui.platform.LocalConfiguration.current.orientation
+    var lastOrientation by remember { mutableStateOf(orientation) }
+    LaunchedEffect(orientation) {
+        if (orientation != lastOrientation) {
+            lastOrientation = orientation
+            if (vm.state.value.frozen) vm.setFrozen(false)
+        }
+    }
+
     // Holding the live picture still: keep the frame the translations were placed on.
     LaunchedEffect(state.frozen, state.photo) {
         when {

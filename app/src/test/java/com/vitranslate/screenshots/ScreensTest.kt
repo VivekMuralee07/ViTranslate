@@ -518,4 +518,53 @@ class ScreensTest {
             camera = { TimetableScene() },
         )
     }
+
+    // Landscape, at a common phone size turned on its side.
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    @Test fun landHome() = shot("land-home") {
+        HomeShot(text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second, input = "Could you recommend a good beef noodle place nearby?", translated = "你能推薦附近好吃的牛肉麵店嗎？", recent = recents))
+    }
+
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    @Test fun landHomeHistory() = shot("land-home-history") {
+        HomeShot(tab = com.vitranslate.ui.home.HomeTab.HISTORY, text = com.vitranslate.ui.text.TextState(enZh.first, enZh.second))
+    }
+
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    @Test fun landConversation() = shot("land-conversation") {
+        ConversationContent(
+            pair = enHi,
+            state = EngineState(phase = Phase.LISTENING, activeSide = Side.FAR, lines = lines, level = 0.6f),
+            showLatency = true, updateWaiting = false,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
+        )
+    }
+
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    @Test fun landConversationEmpty() = shot("land-conversation-empty") {
+        ConversationContent(
+            pair = enHi,
+            state = EngineState(phase = Phase.READY),
+            showLatency = false, updateWaiting = false,
+            onTalk = {}, onReplay = { _, _ -> }, onHistory = {}, onSettings = {},
+        )
+    }
+
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    @Test fun landCamera() = shot("land-camera") { CameraShot(frozen = true) }
+
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    @Test fun landCameraLive() = shot("land-camera-live") { CameraShot() }
+
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    @Test fun landPhrases() = shot("land-phrases") {
+        PhrasesContent(
+            state = phraseState, saved = savedPhrases,
+            onBack = {}, onInput = {}, onTranslate = {}, onSwitchWriter = {}, onUsePhrase = { _, _ -> },
+            onDelete = {}, onPlay = {}, onSave = {}, onClear = {}, initiallyShowing = true,
+        )
+    }
+
+    @Config(qualifiers = "w860dp-h400dp-land-xxhdpi")
+    @Test fun landSettings() = shot("land-settings") { SettingsShot(SettingsTab.CONVERSATION) }
 }
