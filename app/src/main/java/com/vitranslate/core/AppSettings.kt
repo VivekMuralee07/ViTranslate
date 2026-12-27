@@ -32,10 +32,12 @@ data class Settings(
     val handsFree: Boolean = false,
     /** Size of the conversation captions, 1 = normal. */
     val captionScale: Float = 1f,
-    /** Camera: currency prices are converted into, e.g. "INR". Empty means the phone's own. */
-    /** Camera: hold the picture still once everything on screen is translated. */
     /** Camera: with online mode set up, translate each picture's text together online, for context. */
     val cameraOnlineText: Boolean = true,
+    /** The colour theme: a Palette name (see ui.theme). */
+    val theme: String = "LAPIS",
+    /** Light, dark or follow the phone: a ThemeMode name. */
+    val themeMode: String = "SYSTEM",
 ) {
     val relayConfigured: Boolean get() = relayUrl.isNotBlank() && relayToken.isNotBlank()
 }
@@ -76,6 +78,8 @@ class AppSettings(context: Context) {
             handsFree = prefs.getBoolean("handsFree", defaults.handsFree),
             captionScale = prefs.getFloat("captionScale", defaults.captionScale),
             cameraOnlineText = prefs.getBoolean("cameraOnlineText", defaults.cameraOnlineText),
+            theme = prefs.getString("theme", defaults.theme)!!,
+            themeMode = prefs.getString("themeMode", defaults.themeMode)!!,
         )
     }
 
@@ -95,5 +99,7 @@ class AppSettings(context: Context) {
         putBoolean("handsFree", s.handsFree)
         putFloat("captionScale", s.captionScale)
         putBoolean("cameraOnlineText", s.cameraOnlineText)
+        putString("theme", s.theme)
+        putString("themeMode", s.themeMode)
     }
 }

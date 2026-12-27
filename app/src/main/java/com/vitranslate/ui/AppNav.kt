@@ -71,7 +71,14 @@ fun AppNav() {
                 },
                 onPhrases = { nav.navigate(Routes.PHRASES) },
                 onSettings = { nav.navigate(Routes.SETTINGS) },
-                text = { m -> TextTranslatePage(m) },
+                text = { m ->
+                    TextTranslatePage(
+                        m,
+                        onConversation = { toSetup() },
+                        onCamera = { nav.navigate(Routes.CAMERA) { launchSingleTop = true } },
+                        onPhrases = { nav.navigate(Routes.PHRASES) },
+                    )
+                },
                 history = { m ->
                     HistoryScreen(
                         onOpen = { nav.navigate(Routes.transcript(it)) },

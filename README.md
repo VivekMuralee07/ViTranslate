@@ -98,9 +98,19 @@ While online, the phone still records the turn locally. If the relay fails or ta
 
 ## Home and text translation
 
-The app opens on the Text page. Two big language buttons sit at the top with a swap arrow between them; under them is a large "Translate anything" card. Type, paste or tap the microphone (the phone's own speech input) and the translation appears below as you type, in a blue card with listen, copy, share, full screen and save-as-phrase-card buttons. Everything is translated on the phone. Finished translations are kept in a Recent list under the card; tap one to bring it back.
+The app opens on the Text page. Two big language buttons sit at the top with a swap arrow between them; under them is a large "Translate anything" card. Type, paste or tap the microphone (the phone's own speech input) and the translation appears below as you type, in a gradient card with listen, copy, share, full screen and save-as-phrase-card buttons. Everything is translated on the phone. Under the card, three quick-action tiles open Conversation, Camera and Phrases. Finished translations are kept in a Recent list below them, each tagged with its two languages; tap one to bring it back.
 
 A rounded bar at the bottom switches between Text, Conversation (the face-to-face split screen), Camera and History. The menu at the top left holds phrase cards, history and settings.
+
+### Themes
+
+Settings → Theme picks one of six curated themes: Lapis (the default), Midnight, Emerald, Sunset, Rose and Graphite. Each comes in light and dark, and the page shows a small live preview of each one. Light, Dark or Follow phone sets the mode. Screens sit on a soft gradient tinted by the theme, with frosted glass cards. The swap button, the microphone, the selected tab and the translation card use the theme's gradient. The two people in a conversation take the theme's main and second colours.
+
+The launcher icon shows two speech bubbles, 文 and A, on a lapis-to-violet gradient. On Android 13 and later, themed icons use an outline version tinted by the phone.
+
+| Midnight | Emerald | Sunset | Rose | Graphite |
+|---|---|---|---|---|
+| ![](docs/screenshots/theme-midnight-dark.png) | ![](docs/screenshots/theme-emerald-light.png) | ![](docs/screenshots/theme-sunset-dark.png) | ![](docs/screenshots/theme-rose-light.png) | ![](docs/screenshots/theme-graphite-dark.png) |
 
 ### Landscape
 

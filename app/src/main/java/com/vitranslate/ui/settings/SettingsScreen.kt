@@ -110,20 +110,24 @@ fun SettingsContent(
     val s = settings
     var tab by rememberSaveable { mutableIntStateOf(initialTab.ordinal) }
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    com.vitranslate.ui.theme.Backdrop {
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = {
             com.vitranslate.ui.components.TitleBar(
                 title = { Text("Settings") },
                 navigationIcon = { IconButton(onClick = onDone) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Done") } },
                 scrollBehavior = scroll,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    scrolledContainerColor = MaterialTheme.colorScheme.background.copy(alpha = 0.92f),
+                ),
             )
         },
     ) { padding ->
       Column(Modifier.fillMaxSize().padding(padding)) {
-        PrimaryTabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
+        PrimaryTabRow(selectedTabIndex = tab, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
             SettingsTab.entries.forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t.label, maxLines = 1) })
             }
@@ -136,6 +140,7 @@ fun SettingsContent(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             when (SettingsTab.entries[tab]) {
+                SettingsTab.THEME -> ThemePicker(s, onChange)
                 SettingsTab.CONVERSATION -> {
                 SectionCard("Conversation", Icons.Default.Forum) {
                     LabeledSlider(
@@ -279,10 +284,11 @@ fun SettingsContent(
         }
       }
     }
+    }
 }
 
 /** Settings are split into a few short pages instead of one long scroll. */
-enum class SettingsTab(val label: String) { CONVERSATION("Chat"), SPEECH("Speech"), ONLINE("Online"), ABOUT("About") }
+enum class SettingsTab(val label: String) { THEME("Theme"), CONVERSATION("Chat"), SPEECH("Speech"), ONLINE("Online"), ABOUT("About") }
 
 @Composable
 private fun LabeledSlider(

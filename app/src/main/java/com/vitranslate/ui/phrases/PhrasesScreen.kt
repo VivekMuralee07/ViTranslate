@@ -115,14 +115,14 @@ fun PhrasesContent(
     val reader = speakers.of(state.pair.otherSide(state.writer))
     val starters = state.source.starterPhrases.filter { s -> saved.none { it.text == s } }
 
-    Box(Modifier.fillMaxSize()) {
+    com.vitranslate.ui.theme.Backdrop {
         Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
                 TopAppBar(
                     title = { Text("Type or use a phrase") },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 )
             },
         ) { padding ->
