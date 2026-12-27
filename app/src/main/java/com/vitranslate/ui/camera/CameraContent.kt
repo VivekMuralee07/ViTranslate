@@ -208,59 +208,75 @@ private fun TranslatedText(item: OverlayItem, selected: Boolean, animate: Boolea
     val bg = colors?.let { Color(it.background) } ?: Color.White
     val fg = colors?.let { Color(it.text) } ?: Color(0xFF14161C)
     val label = item.translated.orEmpty()
-    // The largest size at which the translation fits the box without breaking a word in the
-    // middle. If even the smallest size doesn't fit, the box grows a little to the right and down.
+    // The largest size at which the translation fits its framed box without breaking a word in the
+    // middle. Text never gets smaller than a readable size: a translation that needs more room gets
+    // a box that grows round the original's centre, wider first, then a line taller.
     val measurer = rememberTextMeasurer()
+    val padH = with(density) { LABEL_PAD_H.toPx() }
+    val padV = with(density) { LABEL_PAD_V.toPx() }
+    // Spare room in the measurement so the last line is never clipped by rounding or font padding.
+    val slack = with(density) { 2.dp.toPx() }
     val fitted = remember(label, w, h) {
         val baseW = w + 2 * pad
         val baseH = h + 2 * pad
         if (label.isEmpty()) return@remember Triple(baseW, baseH, MIN_LABEL_SP)
-        val inner = with(density) { 6.dp.toPx() }
-        val innerV = with(density) { 2.dp.toPx() }
         fun measure(sp: Float, width: Float) = measurer.measure(
             label,
-            TextStyle(fontWeight = FontWeight.SemiBold, fontSize = sp.sp, lineHeight = 1.1.em),
-            constraints = Constraints(maxWidth = (width - inner).roundToInt().coerceAtLeast(1)),
+            TextStyle(fontWeight = FontWeight.SemiBold, fontSize = sp.sp, lineHeight = 1.15.em),
+            constraints = Constraints(maxWidth = (width - 2 * padH).roundToInt().coerceAtLeast(1)),
         )
         fun fits(sp: Float, width: Float, height: Float): Boolean {
             val r = measure(sp, width)
-            return r.size.height <= height - innerV && !r.didOverflowWidth && !breaksWord(label, r)
+            return r.size.height + slack <= height - 2 * padV && !r.didOverflowWidth && !breaksWord(label, r)
         }
-        var lo = MIN_LABEL_SP
-        var hi = 40f
-        if (!fits(lo, baseW, baseH)) {
-            val wider = baseW * 1.4f
-            val r = measure(MIN_LABEL_SP, wider)
-            return@remember Triple(wider, maxOf(baseH, r.size.height + innerV), MIN_LABEL_SP)
+        fun largest(width: Float, height: Float): Float? {
+            if (!fits(MIN_LABEL_SP, width, height)) return null
+            var lo = MIN_LABEL_SP
+            var hi = 40f
+            repeat(8) {
+                val mid = (lo + hi) / 2
+                if (fits(mid, width, height)) lo = mid else hi = mid
+            }
+            return lo
         }
-        repeat(8) {
-            val mid = (lo + hi) / 2
-            if (fits(mid, baseW, baseH)) lo = mid else hi = mid
+        largest(baseW, baseH)?.let { return@remember Triple(baseW, baseH, it) }
+        // Too small to read in the box as it is: wider (up to 1.35×), and if that's not enough, taller.
+        for (grow in floatArrayOf(1.15f, 1.35f)) {
+            largest(baseW * grow, baseH)?.let { return@remember Triple(baseW * grow, baseH, it) }
         }
-        Triple(baseW, baseH, lo)
+        // Still too long: wide enough for its longest word, so no word is split, and as tall as needed.
+        val longestWord = label.split(' ').filter { it.isNotEmpty() }.maxOfOrNull { word ->
+            measurer.measure(word, TextStyle(fontWeight = FontWeight.SemiBold, fontSize = MIN_LABEL_SP.sp)).size.width.toFloat()
+        } ?: 0f
+        val wider = maxOf(baseW * 1.35f, longestWord + 2 * padH + slack)
+        val r = measure(MIN_LABEL_SP, wider)
+        Triple(wider, maxOf(baseH, r.size.height + slack + 2 * padV), MIN_LABEL_SP)
     }
     val (boxW, boxH, fontSp) = fitted
 
     Box(
         Modifier
-            .offset { IntOffset((cx - (w + 2 * pad) / 2).roundToInt(), (cy - (h + 2 * pad) / 2).roundToInt()) }
+            // Centred on the original text, so a box that had to grow covers its own cell evenly.
+            .offset { IntOffset((cx - boxW / 2).coerceAtLeast(0f).roundToInt(), (cy - boxH / 2).roundToInt()) }
             .size(with(density) { boxW.toDp() }, with(density) { boxH.toDp() })
             .graphicsLayer { rotationZ = angle }
             .then(if (prices) Modifier else Modifier.semantics { contentDescription = label + item.prices.joinToString(prefix = if (item.prices.isEmpty()) "" else ". ", separator = ". ") })
             .then(if (prices) Modifier else Modifier.clickable(onClickLabel = "Open this translation", onClick = onClick)),
     ) {
         if (!item.untouched && !prices) {
+            val shape = RoundedCornerShape(3.dp)
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(bg, RoundedCornerShape(4.dp))
-                    .then(if (selected) Modifier.border(2.dp, Color(0xFFFFC928), RoundedCornerShape(4.dp)) else Modifier)
-                    .padding(horizontal = 3.dp, vertical = 1.dp),
+                    .background(bg, shape)
+                    // A thin frame in the text's colour marks where each translation starts and ends.
+                    .border(if (selected) 2.dp else 0.75.dp, if (selected) Color(0xFFFFC928) else fg.copy(alpha = 0.35f), shape)
+                    .padding(horizontal = LABEL_PAD_H, vertical = LABEL_PAD_V),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 BasicText(
                     label,
-                    style = TextStyle(color = fg, fontWeight = FontWeight.SemiBold, fontSize = fontSp.sp, lineHeight = 1.1.em),
+                    style = TextStyle(color = fg, fontWeight = FontWeight.SemiBold, fontSize = fontSp.sp, lineHeight = 1.15.em),
                     overflow = TextOverflow.Clip,
                 )
             }
@@ -292,8 +308,12 @@ private fun breaksWord(text: String, r: androidx.compose.ui.text.TextLayoutResul
             Character.UnicodeScript.of(text[end].code) !in setOf(Character.UnicodeScript.HAN, Character.UnicodeScript.HIRAGANA, Character.UnicodeScript.KATAKANA)
     }
 
-/** The smallest translation text drawn, small enough for a timetable cell; below this a box grows a little. */
-private const val MIN_LABEL_SP = 5f
+/** The smallest translation text drawn, still readable on a phone; below this a box grows instead. */
+private const val MIN_LABEL_SP = 7f
+
+/** Room between a translation's frame and its text. */
+private val LABEL_PAD_H = 3.dp
+private val LABEL_PAD_V = 1.5.dp
 
 private val Double.em get() = androidx.compose.ui.unit.TextUnit(this.toFloat(), androidx.compose.ui.unit.TextUnitType.Em)
 
