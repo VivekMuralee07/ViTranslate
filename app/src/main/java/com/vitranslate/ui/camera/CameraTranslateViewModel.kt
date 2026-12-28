@@ -56,7 +56,7 @@ data class OverlayItem(
 }
 
 /** A closer explanation of one piece (what a dish is, what a notice means), from Gemini. */
-data class Explanation(val itemId: Long, val text: String? = null, val error: String? = null)
+data class Explanation(val itemId: Long, val info: com.vitranslate.online.Explanation? = null, val error: String? = null)
 
 data class CameraState(
     /** Detect each piece's language; [from] then only picks the script reader (it also reads Latin). */

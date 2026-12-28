@@ -100,6 +100,10 @@ While online, the phone still records the turn locally. If the relay fails or ta
 
 The app opens on the Text page. Two big language buttons sit at the top with a swap arrow between them; under them is a large "Translate anything" card. Type, paste or tap the microphone (the phone's own speech input) and the translation appears below as you type, in a gradient card with listen, copy, share, full screen and save-as-phrase-card buttons. Everything is translated on the phone. Under the card, three quick-action tiles open Conversation, Camera and Phrases. Finished translations are kept in a Recent list below them, each tagged with its two languages; tap one to bring it back.
 
+**Explain.** With online mode set up, the translation card has an Explain button. Gemini answers in your own language: what the translation literally says, how it comes across (formal, polite, neutral, casual or possibly rude), tips for saying it, and up to three other ways to say it (more polite, more casual or more natural). Each can be played or copied.
+
+**Travel packs.** The Phrases page has ready-made packs for Taxi, Restaurant, Hotel, Pharmacy, Shopping and Emergency. Open one and every phrase is translated on the phone into the other person's language. Tap a phrase to play it, show it full screen or save it as a phrase card.
+
 A rounded bar at the bottom switches between Text, Conversation (the face-to-face split screen), Camera and History. The menu at the top left holds phrase cards, history and settings.
 
 ### Themes
@@ -129,7 +133,7 @@ The camera button in the toolbar opens the camera. Point it at a sign, menu or l
 - **Sharp reading.** The text is read from a full-resolution photo of the view, not the screen's frame, so small print on timetables and menus is read properly.
 - **Real names and board words.** Offline, station and place names and common board words (Taiwan Railway and MRT, for a start) come from a word list rather than their characters' meaning: 八堵 is Badu, not "Eight", and 區間 is Local, not "Interval". Bilingual signs show their own English.
 - **Better translations online.** With online mode set up, each picture's text is also sent to your relay as one list and translated together by Gemini, so every piece has the rest as context. The offline translation shows at once and is replaced when the better one arrives. Turn it off in Settings → Chat → Camera.
-- **Online, when you ask.** With online mode set up, the cloud button sends the held picture to your relay for Gemini to read and translate: better for menus, handwriting and stylised fonts, and the only way to read Arabic and Thai script. "Explain" on a tapped translation asks Gemini what a dish is (ingredients, taste, likely allergens) or what a notice means. Nothing is sent unless you tap.
+- **Online, when you ask.** With online mode set up, the cloud button sends the held picture to your relay for Gemini to read and translate: better for menus, handwriting and stylised fonts, and the only way to read Arabic and Thai script. "Explain" on a tapped translation asks Gemini what a dish is or what a notice means. For food it lists the usual ingredients, marks likely allergens (peanuts, tree nuts, shellfish, fish, dairy, egg, gluten, soy, sesame) and says whether the dish is vegetarian or vegan, what meat or alcohol it has and how spicy it is. These describe the dish as it's usually made; anyone with an allergy should still check with the staff. Nothing is sent unless you tap.
 
 Offline, ML Kit text recognition reads Latin, Chinese, Devanagari, Japanese and Korean script, and the offline ML Kit models translate. Each script's reader downloads once through Google Play services (a few MB), and a missing translation model downloads when first needed. Each piece is translated once and remembered, so looking at the same picture again costs nothing.
 
@@ -151,7 +155,7 @@ The signing key and the CI secrets are described in [`signing/README.md`](signin
 
 ## Privacy
 
-Audio is processed in memory and dropped; only the text transcript is stored, on the phone. Camera frames are read on the phone; a picture is saved only when you tap Save, and sent (to your relay) only when you tap the cloud or Explain button. Offline, the network is used only to download model packs and app updates. Online mode is opt-in per conversation, always shown by a banner, and goes only to the relay you deploy. There is no analytics.
+Audio is processed in memory and dropped; only the text transcript is stored, on the phone. Camera frames are read on the phone; a picture is saved only when you tap Save, and sent (to your relay) only when you tap the cloud or Explain button. Text is sent only when you tap Explain. Offline, the network is used only to download model packs and app updates. Online mode is opt-in per conversation, always shown by a banner, and goes only to the relay you deploy. There is no analytics.
 
 ## Building
 

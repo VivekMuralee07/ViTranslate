@@ -642,12 +642,12 @@ private fun SelectedCard(item: OverlayItem, state: CameraState, actions: CameraA
             val explanation = state.explanation?.takeIf { it.itemId == item.id }
             if (explanation != null) {
                 Spacer(Modifier.height(12.dp))
-                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Top) {
-                        Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp).padding(top = 2.dp))
+                        Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp).padding(top = 2.dp), tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(10.dp))
                         when {
-                            explanation.text != null -> Text(explanation.text, style = MaterialTheme.typography.bodyMedium)
+                            explanation.info != null -> com.vitranslate.ui.components.ExplanationView(explanation.info)
                             explanation.error != null -> Text(explanation.error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                             else -> Text("Asking Gemini…", style = MaterialTheme.typography.bodyMedium)
                         }

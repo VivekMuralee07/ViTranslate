@@ -64,10 +64,112 @@ export function explainPrompt({ text, source, target }) {
   const from = source && source !== 'auto' ? ` (${languageName(source)})` : '';
   return (
     `A traveller pointed their camera at this text${from}: "${text}".\n` +
-    `In ${languageName(target)}, explain in at most four short sentences what it is. For a dish or drink: what is in it, ` +
-    `how it tastes, and common allergens (nuts, shellfish, dairy, egg, gluten, soy, pork, beef, alcohol) if likely. ` +
-    `For a sign or notice: what it asks or warns and what to do. Plain text, no markdown, no preamble.`
+    `Say what it is. kind: "dish" for food, "drink" for a drink, "sign" for a sign or notice, otherwise "other". ` +
+    `summary: in ${languageName(target)}, at most three short sentences. For a dish or drink: what it is and how it tastes. ` +
+    `For a sign or notice: what it asks or warns and what to do. Plain text, no markdown.\n` +
+    `For a dish or drink only (otherwise leave the lists empty and the flags "unknown"): ` +
+    `ingredients: up to six main ingredients, in ${languageName(target)}, as usually made; ` +
+    `allergens: those usually present, from this list only: ${ALLERGENS.join(', ')}; ` +
+    `contains: from this list only: ${CONTAINS.join(', ')}; ` +
+    `vegetarian and vegan: "yes", "no" or "unknown" as usually made; spice: "none", "mild", "hot" or "unknown".`
   );
+}
+
+export const ALLERGENS = ['peanuts', 'tree nuts', 'shellfish', 'fish', 'dairy', 'egg', 'gluten', 'soy', 'sesame'];
+export const CONTAINS = ['pork', 'beef', 'chicken', 'seafood', 'alcohol'];
+const FLAG = { type: 'string', enum: ['yes', 'no', 'unknown'] };
+
+const EXPLAIN_SCHEMA = {
+  type: 'object',
+  properties: {
+    kind: { type: 'string', enum: ['dish', 'drink', 'sign', 'other'] },
+    summary: { type: 'string' },
+    ingredients: { type: 'array', items: { type: 'string' } },
+    allergens: { type: 'array', items: { type: 'string', enum: ALLERGENS } },
+    contains: { type: 'array', items: { type: 'string', enum: CONTAINS } },
+    vegetarian: FLAG,
+    vegan: FLAG,
+    spice: { type: 'string', enum: ['none', 'mild', 'hot', 'unknown'] },
+  },
+  required: ['kind', 'summary'],
+};
+
+/** Keeps only what the app can show: known words in the lists, short strings, sane defaults. */
+export function cleanExplanation(parsed) {
+  const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const pick = (v, allowed) => [...new Set((Array.isArray(v) ? v : []).filter((x) => allowed.includes(x)))];
+  const flag = (v, allowed = ['yes', 'no', 'unknown']) => (allowed.includes(v) ? v : 'unknown');
+  const kind = ['dish', 'drink', 'sign', 'other'].includes(parsed?.kind) ? parsed.kind : 'other';
+  const food = kind === 'dish' || kind === 'drink';
+  return {
+    kind,
+    summary: str(parsed?.summary, 600),
+    ingredients: food ? (Array.isArray(parsed?.ingredients) ? parsed.ingredients : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 6) : [],
+    allergens: food ? pick(parsed?.allergens, ALLERGENS) : [],
+    contains: food ? pick(parsed?.contains, CONTAINS) : [],
+    vegetarian: food ? flag(parsed?.vegetarian) : 'unknown',
+    vegan: food ? flag(parsed?.vegan) : 'unknown',
+    spice: food ? flag(parsed?.spice, ['none', 'mild', 'hot', 'unknown']) : 'unknown',
+  };
+}
+
+/** What a translation really says, for the person who typed the original. */
+export function meaningPrompt({ text, translation, source, target }) {
+  const src = languageName(source);
+  const dst = languageName(target);
+  return (
+    `Someone who speaks ${src} wrote: "${text}"\n` +
+    `It was translated into ${dst} as: "${translation}"\n` +
+    `Help them understand what they are about to say. Write every explanation in ${src}.\n` +
+    `literal: a word-for-word translation of the ${dst} text back into ${src}, so they see exactly what it says.\n` +
+    `tone: how it comes across to a ${dst} speaker: "formal", "polite", "neutral", "casual" or "rude".\n` +
+    `toneNote: one short sentence in ${src} about the tone or any problem (wrong meaning, too blunt, odd wording); empty if none.\n` +
+    `notes: up to two short cultural or usage tips in ${src} for saying this in a ${dst}-speaking place; empty if none.\n` +
+    `alternatives: up to three other ways to say it in ${dst}, each with label ("more polite", "more casual" or "more natural") ` +
+    `and meaning (its sense in ${src}). Skip any that would be the same as the translation.`
+  );
+}
+
+const MEANING_SCHEMA = {
+  type: 'object',
+  properties: {
+    literal: { type: 'string' },
+    tone: { type: 'string', enum: ['formal', 'polite', 'neutral', 'casual', 'rude'] },
+    toneNote: { type: 'string' },
+    notes: { type: 'array', items: { type: 'string' } },
+    alternatives: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          text: { type: 'string' },
+          label: { type: 'string', enum: ['more polite', 'more casual', 'more natural'] },
+          meaning: { type: 'string' },
+        },
+        required: ['text', 'label', 'meaning'],
+      },
+    },
+  },
+  required: ['literal', 'tone'],
+};
+
+export function cleanMeaning(parsed, translation = '') {
+  const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const same = (a) => a.replace(/[\s.。!！?？,，]/g, '') === translation.replace(/[\s.。!！?？,，]/g, '');
+  return {
+    literal: str(parsed?.literal, 600),
+    tone: ['formal', 'polite', 'neutral', 'casual', 'rude'].includes(parsed?.tone) ? parsed.tone : 'neutral',
+    toneNote: str(parsed?.toneNote, 300),
+    notes: (Array.isArray(parsed?.notes) ? parsed.notes : []).map((n) => str(n, 300)).filter(Boolean).slice(0, 2),
+    alternatives: (Array.isArray(parsed?.alternatives) ? parsed.alternatives : [])
+      .map((a) => ({
+        text: str(a?.text, 400),
+        label: ['more polite', 'more casual', 'more natural'].includes(a?.label) ? a.label : 'more natural',
+        meaning: str(a?.meaning, 400),
+      }))
+      .filter((a) => a.text && !same(a.text))
+      .slice(0, 3),
+  };
 }
 
 const TEXTS_SCHEMA = {
@@ -291,16 +393,36 @@ export function createVision({ apiKey, model = DEFAULT_VISION_MODEL, textModels 
       return translateBatch({ texts, source, target });
     },
 
+    // Explanations are read while the person waits, so they use the fast models too.
     async explain({ text, source, target }) {
-      const response = await generate({
+      const response = await generateText({
         contents: [{ role: 'user', parts: [{ text: explainPrompt({ text, source, target }) }] }],
-        config: { temperature: 0.3 },
+        config: { responseMimeType: 'application/json', responseJsonSchema: EXPLAIN_SCHEMA, temperature: 0.3 },
       });
-      const explanation = (response.text ?? '').trim();
-      if (!explanation) throw new Error('No explanation came back');
-      return { explanation };
+      const result = cleanExplanation(parseJson(response));
+      if (!result.summary) throw new Error('No explanation came back');
+      // `explanation` is what app versions before the structured answer read.
+      return { explanation: result.summary, ...result };
+    },
+
+    async meaning({ text, translation, source, target }) {
+      const response = await generateText({
+        contents: [{ role: 'user', parts: [{ text: meaningPrompt({ text, translation, source, target }) }] }],
+        config: { responseMimeType: 'application/json', responseJsonSchema: MEANING_SCHEMA, temperature: 0.3 },
+      });
+      const result = cleanMeaning(parseJson(response), translation);
+      if (!result.literal) throw new Error('No explanation came back');
+      return result;
     },
   };
+
+  function parseJson(response) {
+    try {
+      return JSON.parse(response.text ?? '');
+    } catch {
+      throw new Error('The service sent an unreadable answer');
+    }
+  }
 
   async function translateBatch({ texts, source, target, context = null }) {
       const response = await generateText({

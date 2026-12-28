@@ -20,7 +20,7 @@ const MAX_BODY_BYTES = 8 * 1024 * 1024;
 /**
  * Builds the relay. `providers` maps a provider name to an object with
  * `open({ source, target, onSource, onTranslation, onAudio })`; see providers/index.js.
- * `vision`, when set, answers the camera page's POST /v1/image and /v1/explain; see vision.js.
+ * `vision`, when set, answers POST /v1/image, /v1/texts, /v1/explain and /v1/meaning; see vision.js.
  */
 export function createRelay({ token, providers, vision = null, log = defaultLog, maxConnections = 20 }) {
   if (!token || token.length < 16) {
@@ -40,7 +40,7 @@ export function createRelay({ token, providers, vision = null, log = defaultLog,
       return;
     }
     const path = new URL(req.url, 'http://relay').pathname;
-    const routes = { [`/v${PROTOCOL_VERSION}/image`]: 'readImage', [`/v${PROTOCOL_VERSION}/explain`]: 'explain', [`/v${PROTOCOL_VERSION}/texts`]: 'translateTexts' };
+    const routes = { [`/v${PROTOCOL_VERSION}/image`]: 'readImage', [`/v${PROTOCOL_VERSION}/explain`]: 'explain', [`/v${PROTOCOL_VERSION}/texts`]: 'translateTexts', [`/v${PROTOCOL_VERSION}/meaning`]: 'meaning' };
     if (req.method === 'POST' && routes[path]) {
       handlePost(req, res, routes[path]);
       return;
@@ -87,7 +87,9 @@ export function createRelay({ token, providers, vision = null, log = defaultLog,
         ? typeof body.image === 'string' && body.image.length > 0
         : action === 'translateTexts'
           ? Array.isArray(body.texts) && body.texts.length > 0 && body.texts.length <= 200 && body.texts.every((t) => typeof t === 'string')
-          : typeof body.text === 'string' && body.text.trim().length > 0);
+          : action === 'meaning'
+            ? typeof body.text === 'string' && body.text.trim().length > 0 && typeof body.translation === 'string' && body.translation.trim().length > 0 && typeof body.source === 'string'
+            : typeof body.text === 'string' && body.text.trim().length > 0);
     if (!valid) {
       reply(res, 400, { error: 'Bad request' });
       return;
@@ -99,7 +101,9 @@ export function createRelay({ token, providers, vision = null, log = defaultLog,
           ? await vision.readImage({ image: body.image, mimeType: body.mimeType, source: body.source, target: body.target })
           : action === 'translateTexts'
             ? await vision.translateTexts({ texts: body.texts.map((t) => t.slice(0, 500)), source: body.source, target: body.target })
-            : await vision.explain({ text: body.text.slice(0, 2000), source: body.source, target: body.target });
+            : action === 'meaning'
+              ? await vision.meaning({ text: body.text.slice(0, 2000), translation: body.translation.slice(0, 2000), source: body.source, target: body.target })
+              : await vision.explain({ text: body.text.slice(0, 2000), source: body.source, target: body.target });
       log('info', action, { ms: Date.now() - started, ...(Array.isArray(body?.texts) ? { texts: body.texts.length } : {}) });
       reply(res, 200, result);
     } catch (err) {

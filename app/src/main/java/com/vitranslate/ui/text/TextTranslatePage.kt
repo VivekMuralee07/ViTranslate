@@ -81,6 +81,12 @@ fun TextTranslatePage(
         onRecent = vm::useRecent,
         onRemoveRecent = vm::removeRecent,
         onClearRecent = vm::clearRecent,
+        onExplain = vm::explain,
+        onCloseMeaning = vm::closeMeaning,
+        onCopyText = { text ->
+            clipboard.setPrimaryClip(ClipData.newPlainText("Translation", text))
+            Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+        },
         onConversation = onConversation,
         onCamera = onCamera,
         onPhrases = onPhrases,

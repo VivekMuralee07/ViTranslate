@@ -65,7 +65,8 @@ The model is `gemini-flash-latest` unless `GEMINI_VISION_MODEL` says otherwise.
 |---|---|
 | `POST /v1/image` `{"image":"<base64 JPEG>","mimeType":"image/jpeg","source":"zh-TW" or "auto","target":"en"}` | `{"blocks":[{"text":"出口","translation":"Exit","language":"zh-TW","box":[ymin,xmin,ymax,xmax]}]}`, boxes 0–1000 across the picture |
 | `POST /v1/texts` `{"texts":["開往八堵","區間"],"source":"zh-TW" or "auto","target":"en"}` (up to 200) | `{"translations":["Bound for Badu","Local"]}`, same order, each translated with the others as context |
-| `POST /v1/explain` `{"text":"滷肉飯","source":"zh-TW","target":"en"}` | `{"explanation":"…"}` |
+| `POST /v1/explain` `{"text":"滷肉飯","source":"zh-TW","target":"en"}` | `{"explanation":"…","kind":"dish","summary":"…","ingredients":[…],"allergens":["soy"],"contains":["pork"],"vegetarian":"no","vegan":"no","spice":"none"}`. `explanation` repeats `summary` for older apps; the food fields are empty or `"unknown"` for signs |
+| `POST /v1/meaning` `{"text":"Water please","translation":"給我水","source":"en","target":"zh-TW"}` | `{"literal":"Give me water.","tone":"casual","toneNote":"…","notes":["…"],"alternatives":[{"text":"請給我一杯水。","label":"more polite","meaning":"…"}]}`, explained in the source language |
 
 Errors are `{"error":"…"}` with 400, 401, 413 (over 8 MB), 502 or 503. Pictures and text are
 forwarded and dropped; logs carry timings only.

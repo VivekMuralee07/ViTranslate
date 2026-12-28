@@ -62,7 +62,19 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vitranslate.core.PhrasePack
 import com.vitranslate.core.Side
+import com.vitranslate.ui.theme.glass
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.selected
+import androidx.compose.material.icons.filled.Emergency
+import androidx.compose.material.icons.filled.Hotel
+import androidx.compose.material.icons.filled.LocalPharmacy
+import androidx.compose.material.icons.filled.LocalTaxi
+import androidx.compose.material.icons.filled.Restaurant
+import androidx.compose.material.icons.filled.ShoppingBag
 import com.vitranslate.data.PhraseEntity
 import com.vitranslate.ui.components.Pill
 import com.vitranslate.ui.containerViewModel
@@ -86,6 +98,8 @@ fun PhrasesScreen(onBack: () -> Unit) {
         onPlay = vm::play,
         onSave = vm::saveResult,
         onClear = vm::clearResult,
+        onOpenPack = vm::openPack,
+        onUsePack = vm::usePackPhrase,
     )
 }
 
@@ -108,6 +122,8 @@ fun PhrasesContent(
     onSave: () -> Unit,
     onClear: () -> Unit,
     initiallyShowing: Boolean = false,
+    onOpenPack: (PhrasePack?) -> Unit = {},
+    onUsePack: (String) -> Unit = {},
 ) {
     var showing by remember { mutableStateOf(initiallyShowing) }
     val speakers = LocalSpeakers.current
@@ -120,14 +136,18 @@ fun PhrasesContent(
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
             topBar = {
                 TopAppBar(
-                    title = { Text("Type or use a phrase") },
+                    title = { Text("Phrases") },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                 )
             },
         ) { padding ->
+            val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            // A phrase picked further down brings its card into view.
+            androidx.compose.runtime.LaunchedEffect(state.result) { if (state.result != null) list.animateScrollToItem(3) }
             LazyColumn(
                 Modifier.fillMaxSize().padding(padding),
+                state = list,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -195,6 +215,28 @@ fun PhrasesContent(
                                 }
                             }
                         }
+                    }
+                }
+                item { SectionLabel("Travel packs") }
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(PhrasePack.entries.toList(), key = { it.name }) { pack ->
+                            PackChip(pack, selected = pack == state.pack, onClick = { onOpenPack(pack) })
+                        }
+                    }
+                }
+                state.pack?.let { pack ->
+                    item(key = "packhint") {
+                        Text(
+                            "Tap a phrase to play it or show it to them in ${state.packTarget.englishName}.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp),
+                        )
+                    }
+                    state.packError?.let { e -> item(key = "packerror") { Text(e, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } }
+                    items(pack.phrases, key = { "p:${pack.name}:$it" }) { phrase ->
+                        PackPhrase(phrase, state.packTranslations[phrase], onClick = { onUsePack(phrase) })
                     }
                 }
                 if (saved.isNotEmpty()) {
@@ -271,12 +313,65 @@ private fun SectionLabel(text: String) {
     )
 }
 
+private fun packIcon(pack: PhrasePack) = when (pack) {
+    PhrasePack.TAXI -> Icons.Default.LocalTaxi
+    PhrasePack.RESTAURANT -> Icons.Default.Restaurant
+    PhrasePack.HOTEL -> Icons.Default.Hotel
+    PhrasePack.PHARMACY -> Icons.Default.LocalPharmacy
+    PhrasePack.SHOPPING -> Icons.Default.ShoppingBag
+    PhrasePack.EMERGENCY -> Icons.Default.Emergency
+}
+
+@Composable
+private fun PackChip(pack: PhrasePack, selected: Boolean, onClick: () -> Unit) {
+    val shape = androidx.compose.foundation.shape.CircleShape
+    val accent = com.vitranslate.ui.theme.LocalGlass.current.accent
+    val fg = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    Row(
+        Modifier
+            .then(if (selected) Modifier.clip(shape).background(accent) else Modifier.glass(shape, elevated = false).clip(shape))
+            .semantics { this.selected = selected }
+            .clickable(onClickLabel = if (selected) "Close ${pack.label}" else "Open ${pack.label}", onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            packIcon(pack), null, Modifier.size(18.dp),
+            tint = if (pack == PhrasePack.EMERGENCY && !selected) MaterialTheme.colorScheme.error else fg,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(pack.label, style = MaterialTheme.typography.labelLarge, color = fg)
+    }
+}
+
+/** A pack phrase: the English, and under it the translation once it is ready. */
+@Composable
+private fun PackPhrase(phrase: String, translated: String?, onClick: () -> Unit) {
+    val shape = MaterialTheme.shapes.medium
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(shape, elevated = false)
+            .clip(shape)
+            .clickable(enabled = translated != null, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Text(phrase, style = MaterialTheme.typography.bodyLarge)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            translated ?: "Translating…",
+            style = MaterialTheme.typography.titleMedium,
+            color = if (translated != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @Composable
 private fun PhraseCard(text: String, onClick: () -> Unit, onDelete: (() -> Unit)?) {
     Surface(
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        color = androidx.compose.ui.graphics.Color.Transparent,
+        modifier = Modifier.fillMaxWidth().glass(MaterialTheme.shapes.medium, elevated = false).clickable(onClick = onClick),
     ) {
         Row(Modifier.padding(start = 16.dp, top = 6.dp, bottom = 6.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).padding(vertical = 8.dp))
