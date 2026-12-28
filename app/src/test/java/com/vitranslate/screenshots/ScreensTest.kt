@@ -284,6 +284,21 @@ class ScreensTest {
         )
     }
 
+    @Config(qualifiers = "w400dp-h1400dp-xxhdpi")
+    @Test fun phrasesPack() = shot("phrases-pack") {
+        val pack = com.vitranslate.core.PhrasePack.RESTAURANT
+        val zh = listOf(
+            "請給我兩個人的桌子。", "可以給我看菜單嗎？", "你推薦什麼？", "我吃素，請不要肉或魚。", "我對堅果過敏。這個有堅果嗎？",
+            "請不要辣。", "可以給我一些水嗎？", "這很好吃，謝謝。", "請給我帳單。", "我可以刷卡嗎？",
+        )
+        PhrasesContent(
+            state = com.vitranslate.ui.phrases.PhrasesState(pair = LanguagePair(Language.ENGLISH, Language.MANDARIN_TAIWAN), pack = pack, packTranslations = pack.phrases.zip(zh).toMap()),
+            saved = emptyList(),
+            onBack = {}, onInput = {}, onTranslate = {}, onSwitchWriter = {}, onUsePhrase = { _, _ -> },
+            onDelete = {}, onPlay = {}, onSave = {}, onClear = {},
+        )
+    }
+
     @Test fun phrasesShown() = shot("phrases-shown") {
         PhrasesContent(
             state = phraseState, saved = savedPhrases,
@@ -384,7 +399,7 @@ class ScreensTest {
         message: String? = null,
         busy: Boolean = false,
         document: Boolean = false,
-        explanation: String? = null,
+        explanation: com.vitranslate.online.Explanation? = null,
         saved: Boolean = false,
     ) {
         val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -412,7 +427,14 @@ class ScreensTest {
     @Test fun cameraSelected() = shot("camera-selected") {
         CameraShot(
             frozen = true, selected = 2,
-            explanation = "Taiwanese beef noodle soup: braised beef shank in a rich soy and spice broth with wheat noodles. Contains beef, soy and gluten.",
+            explanation = com.vitranslate.online.Explanation(
+                summary = "Taiwanese beef noodle soup: braised beef shank in a rich, slightly spicy soy broth with wheat noodles.",
+                kind = "dish",
+                ingredients = listOf("beef shank", "wheat noodles", "soy sauce", "star anise", "pickled mustard greens"),
+                allergens = listOf("gluten", "soy"),
+                contains = listOf("beef"),
+                vegetarian = "no", vegan = "no", spice = "mild",
+            ),
         )
     }
 
@@ -491,6 +513,31 @@ class ScreensTest {
                 enZh.first, enZh.second,
                 input = "Could you recommend a good beef noodle place nearby?",
                 translated = "你能推薦附近好吃的牛肉麵店嗎？",
+            ),
+        )
+    }
+
+    @Config(qualifiers = "w400dp-h1300dp-xxhdpi")
+    @Test fun homeExplain() = shot("home-explain") {
+        HomeShot(
+            text = com.vitranslate.ui.text.TextState(
+                enZh.first, enZh.second,
+                input = "Give me water",
+                translated = "給我水",
+                online = true,
+                meaning = com.vitranslate.ui.text.MeaningUi(
+                    "給我水",
+                    com.vitranslate.online.Meaning(
+                        literal = "Give me water.",
+                        tone = "casual",
+                        toneNote = "Fine with friends, a little blunt with staff.",
+                        notes = listOf("Starting with 請 (qǐng, please) sounds polite in shops and restaurants."),
+                        alternatives = listOf(
+                            com.vitranslate.online.Alternative("請給我一杯水，謝謝。", "more polite", "Please give me a glass of water, thank you."),
+                            com.vitranslate.online.Alternative("可以給我一杯水嗎？", "more natural", "Could I have a glass of water?"),
+                        ),
+                    ),
+                ),
             ),
         )
     }

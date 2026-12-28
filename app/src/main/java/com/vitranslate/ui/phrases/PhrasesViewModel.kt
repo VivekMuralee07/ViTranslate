@@ -6,6 +6,7 @@ import com.vitranslate.AppContainer
 import com.vitranslate.core.ChineseScript
 import com.vitranslate.core.Language
 import com.vitranslate.core.LanguagePair
+import com.vitranslate.core.PhrasePack
 import com.vitranslate.core.Side
 import com.vitranslate.data.PhraseEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -35,9 +36,17 @@ data class PhrasesState(
     val busy: Boolean = false,
     val result: PhraseResult? = null,
     val error: String? = null,
+    /** The travel pack open below, if any. */
+    val pack: PhrasePack? = null,
+    /** Its phrases translated into [packTarget]; missing while still being translated. */
+    val packTranslations: Map<String, String> = emptyMap(),
+    val packError: String? = null,
 ) {
     val source: Language get() = pair.languageOf(writer)
     val target: Language get() = pair.languageOf(pair.otherSide(writer))
+
+    /** Packs are written in English and said to the other person, in their language. */
+    val packTarget: Language get() = if (pair.far != Language.ENGLISH) pair.far else pair.near
 }
 
 /** The text fallback: type a sentence or pick a phrase card, then show or play the translation. */
@@ -60,6 +69,43 @@ class PhrasesViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun translateInput() = translate(_state.value.input.trim(), savedId = null)
+
+    private var packJob: kotlinx.coroutines.Job? = null
+
+    /** Opens a travel pack (or closes it when it is already open) and translates all its phrases. */
+    fun openPack(pack: PhrasePack?) {
+        val s = _state.value
+        val next = if (s.pack == pack) null else pack
+        packJob?.cancel()
+        _state.update { it.copy(pack = next, packTranslations = emptyMap(), packError = null) }
+        if (next == null) return
+        val target = s.packTarget
+        packJob = viewModelScope.launch {
+            try {
+                for (language in listOf(Language.ENGLISH, target)) {
+                    if (!c.translator.isDownloaded(language)) c.translator.download(language)
+                }
+                for (phrase in next.phrases) {
+                    val translated = ChineseScript.forReader(c.translator.translate(phrase, Language.ENGLISH, target), target)
+                    _state.update { if (it.pack != next) it else it.copy(packTranslations = it.packTranslations + (phrase to translated)) }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(packError = "Couldn't translate this pack. Check the connection the first time, then try again.") }
+            }
+        }
+    }
+
+    /** A pack phrase becomes the card on screen, ready to play, show or save. */
+    fun usePackPhrase(phrase: String) {
+        val s = _state.value
+        val translated = s.packTranslations[phrase] ?: return
+        viewModelScope.launch {
+            val saved = c.phrases.count(Language.ENGLISH.code, phrase) > 0
+            _state.update { it.copy(result = PhraseResult(Language.ENGLISH, s.packTarget, phrase, translated, saved), error = null) }
+        }
+    }
 
     fun usePhrase(text: String, savedId: Long?) = translate(text, savedId)
 

@@ -252,13 +252,60 @@ test('reads a photo: sends the picture and prompt, returns cleaned blocks', asyn
   });
 });
 
-test('explains a dish in the target language', async () => {
-  const ai = fakeAi('Braised pork over rice. Contains soy and pork.');
+test('explains a dish with ingredients, allergens and diet flags', async () => {
+  const ai = fakeAi({
+    kind: 'dish',
+    summary: 'Braised pork over rice.',
+    ingredients: ['pork belly', 'soy sauce', 'rice'],
+    allergens: ['soy', 'gluten', 'made up'],
+    contains: ['pork', 'pork'],
+    vegetarian: 'no',
+    vegan: 'no',
+    spice: 'none',
+  });
   await withVisionRelay(ai, async (port) => {
     const r = await post(port, '/v1/explain', { text: '滷肉飯', source: 'zh-TW', target: 'en' });
     assert.equal(r.status, 200);
-    assert.equal(r.body.explanation, 'Braised pork over rice. Contains soy and pork.');
+    // Older apps read `explanation`.
+    assert.equal(r.body.explanation, 'Braised pork over rice.');
+    assert.equal(r.body.kind, 'dish');
+    assert.deepEqual(r.body.ingredients, ['pork belly', 'soy sauce', 'rice']);
+    assert.deepEqual(r.body.allergens, ['soy', 'gluten']);
+    assert.deepEqual(r.body.contains, ['pork']);
+    assert.equal(r.body.vegetarian, 'no');
     assert.match(ai.calls[0].contents[0].parts[0].text, /滷肉飯/);
+    assert.equal(ai.calls[0].config.responseMimeType, 'application/json');
+  });
+});
+
+test('a sign gets no food details', async () => {
+  const { cleanExplanation } = await import('../src/vision.js');
+  const r = cleanExplanation({ kind: 'sign', summary: 'Exit this way.', allergens: ['soy'], vegetarian: 'yes' });
+  assert.deepEqual(r.allergens, []);
+  assert.equal(r.vegetarian, 'unknown');
+  assert.equal(cleanExplanation(null).kind, 'other');
+});
+
+test('explains what a translation really says', async () => {
+  const ai = fakeAi({
+    literal: 'Give me water.',
+    tone: 'casual',
+    toneNote: 'A little blunt with strangers.',
+    notes: ['Add qing at the start to be polite.'],
+    alternatives: [
+      { text: '請給我一杯水。', label: 'more polite', meaning: 'Please give me a glass of water.' },
+      { text: '給我水。', label: 'more casual', meaning: 'Same as the translation.' },
+    ],
+  });
+  await withVisionRelay(ai, async (port) => {
+    const r = await post(port, '/v1/meaning', { text: 'Water please', translation: '給我水', source: 'en', target: 'zh-TW' });
+    assert.equal(r.status, 200);
+    assert.equal(r.body.literal, 'Give me water.');
+    assert.equal(r.body.tone, 'casual');
+    // An alternative that is the translation itself is dropped.
+    assert.deepEqual(r.body.alternatives.map((a) => a.text), ['請給我一杯水。']);
+    assert.match(ai.calls[0].contents[0].parts[0].text, /Write every explanation in English/);
+    assert.equal((await post(port, '/v1/meaning', { text: 'Water please', source: 'en', target: 'zh-TW' })).status, 400);
   });
 });
 
@@ -324,7 +371,7 @@ test('switches model when the configured one is gone', async () => {
       async generateContent(params) {
         used.push(params.model);
         if (params.model === 'gemini-flash-latest') throw new Error('models/gemini-flash-latest is not found for API version v1');
-        return { text: JSON.stringify({ translations: ['Badu'] }) };
+        return { text: JSON.stringify({ blocks: [] }) };
       },
       async list() {
         return (async function* () {
@@ -334,8 +381,8 @@ test('switches model when the configured one is gone', async () => {
     },
   };
   const vision = createVision({ apiKey: 'x', ai });
-  assert.equal((await vision.explain({ text: '八堵', target: 'en' })).explanation, JSON.stringify({ translations: ['Badu'] }));
-  assert.equal((await vision.explain({ text: '八堵', target: 'en' })).explanation, JSON.stringify({ translations: ['Badu'] }));
+  assert.deepEqual((await vision.readImage({ image: 'AAAA', target: 'en' })).blocks, []);
+  assert.deepEqual((await vision.readImage({ image: 'AAAA', target: 'en' })).blocks, []);
   assert.deepEqual(used, ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash']);
 });
 

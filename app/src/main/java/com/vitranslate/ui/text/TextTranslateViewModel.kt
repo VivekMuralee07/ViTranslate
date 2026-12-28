@@ -45,9 +45,19 @@ data class TextState(
     /** The typed sentence is already a phrase card. */
     val saved: Boolean = false,
     val recent: List<RecentTranslation> = emptyList(),
+    /** Online mode is set up, so a translation can be explained. */
+    val online: Boolean = false,
+    /** "What does this really say?" for the translation on screen. */
+    val meaning: MeaningUi? = null,
 ) {
     val hasInput: Boolean get() = input.isNotBlank()
+
+    /** The explanation, only while it still belongs to the translation on screen. */
+    val currentMeaning: MeaningUi? get() = meaning?.takeIf { it.translation == translated }
 }
+
+/** An explanation being fetched (both null), shown, or failed. */
+data class MeaningUi(val translation: String, val meaning: com.vitranslate.online.Meaning? = null, val error: String? = null)
 
 /**
  * The Text page: type, paste or say something and read its translation as you go. The two
@@ -56,14 +66,17 @@ data class TextState(
 class TextTranslateViewModel(private val c: AppContainer) : ViewModel() {
     private val prefs = c.app.getSharedPreferences("text_translate", Context.MODE_PRIVATE)
     private var reversed = prefs.getBoolean("reversed", false)
-    private val _state = MutableStateFlow(directed(TextState(c.settings.current.pair.near, c.settings.current.pair.far, recent = loadRecent())))
+    private val _state = MutableStateFlow(
+        directed(TextState(c.settings.current.pair.near, c.settings.current.pair.far, recent = loadRecent(), online = c.settings.current.relayConfigured))
+    )
     val state: StateFlow<TextState> = _state.asStateFlow()
     private var translateJob: Job? = null
     private var keepJob: Job? = null
 
     init {
         viewModelScope.launch {
-            c.settings.settings.collect {
+            c.settings.settings.collect { settings ->
+                _state.update { it.copy(online = settings.relayConfigured) }
                 val before = _state.value
                 val next = directed(before)
                 if (next.from != before.from || next.to != before.to) {
@@ -167,6 +180,29 @@ class TextTranslateViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun retry() = schedule(0)
+
+    /** Asks Gemini, through the relay, what the translation really says and how it comes across. */
+    fun explain() {
+        val s = _state.value
+        val translated = s.translated ?: return
+        val settings = c.settings.current
+        if (!settings.relayConfigured) {
+            _state.update { it.copy(meaning = MeaningUi(translated, error = "Explaining needs online mode. Add your relay in Settings → Online.")) }
+            return
+        }
+        _state.update { it.copy(meaning = MeaningUi(translated)) }
+        viewModelScope.launch {
+            val result = runCatching {
+                c.vision.meaning(settings.relayUrl, settings.relayToken, s.input.trim(), translated, s.from, s.to)
+            }
+            _state.update {
+                if (it.meaning?.translation != translated) it
+                else it.copy(meaning = MeaningUi(translated, result.getOrNull(), result.exceptionOrNull()?.let { e -> e.message ?: "Couldn't explain it." }))
+            }
+        }
+    }
+
+    fun closeMeaning() = _state.update { it.copy(meaning = null) }
 
     /** Adds what is on screen to Recent, replacing the shorter versions typed on the way. */
     private fun keep() {

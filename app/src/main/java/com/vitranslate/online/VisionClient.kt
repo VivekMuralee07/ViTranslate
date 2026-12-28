@@ -18,6 +18,37 @@ data class VisionBlock(val text: String, val translation: String, val language: 
 class VisionException(message: String) : IOException(message)
 
 /**
+ * What a picked piece of text is. For food, its usual ingredients, allergens and diet flags
+ * (as the dish is usually made: a guess to check with the staff, not a promise).
+ */
+data class Explanation(
+    val summary: String,
+    val kind: String = "other",
+    val ingredients: List<String> = emptyList(),
+    val allergens: List<String> = emptyList(),
+    val contains: List<String> = emptyList(),
+    /** "yes", "no" or "unknown". */
+    val vegetarian: String = "unknown",
+    val vegan: String = "unknown",
+    /** "none", "mild", "hot" or "unknown". */
+    val spice: String = "unknown",
+) {
+    val isFood: Boolean get() = kind == "dish" || kind == "drink"
+}
+
+/** Another way to say a translation, with its sense in the writer's language. */
+data class Alternative(val text: String, val label: String, val meaning: String)
+
+/** What a translation really says, written for the person who typed the original. */
+data class Meaning(
+    val literal: String,
+    val tone: String,
+    val toneNote: String = "",
+    val notes: List<String> = emptyList(),
+    val alternatives: List<Alternative> = emptyList(),
+)
+
+/**
  * The camera page's online mode: one photo, or one piece of text to explain, sent to the relay
  * only when the owner taps for it. See relay/README.md for the protocol.
  */
@@ -50,11 +81,14 @@ class VisionClient(
         return (0 until out.length()).map { i -> if (out.isNull(i)) null else out.optString(i).ifBlank { null } }
     }
 
-    suspend fun explain(relayUrl: String, token: String, text: String, source: Language?, target: Language): String {
+    suspend fun explain(relayUrl: String, token: String, text: String, source: Language?, target: Language): Explanation {
         val body = JSONObject().put("text", text).put("source", source?.code ?: "auto").put("target", target.code)
-        return JSONObject(post(relayUrl, token, "explain", body)).optString("explanation").ifBlank {
-            throw VisionException("No explanation came back")
-        }
+        return parseExplanation(post(relayUrl, token, "explain", body))
+    }
+
+    suspend fun meaning(relayUrl: String, token: String, text: String, translation: String, source: Language, target: Language): Meaning {
+        val body = JSONObject().put("text", text).put("translation", translation).put("source", source.code).put("target", target.code)
+        return parseMeaning(post(relayUrl, token, "meaning", body))
     }
 
     private suspend fun post(relayUrl: String, token: String, path: String, body: JSONObject): String = withContext(Dispatchers.IO) {
@@ -100,6 +134,46 @@ class VisionClient(
                 else -> "https://$url"
             }
             return "$url/v1/$path"
+        }
+
+        private fun JSONObject.strings(name: String): List<String> {
+            val arr = optJSONArray(name) ?: return emptyList()
+            return (0 until arr.length()).mapNotNull { arr.optString(it).trim().ifBlank { null } }
+        }
+
+        /** Reads both the structured answer and an older relay's plain `explanation`. */
+        fun parseExplanation(text: String): Explanation {
+            val o = JSONObject(text)
+            val summary = o.optString("summary").ifBlank { o.optString("explanation") }.trim()
+            if (summary.isEmpty()) throw VisionException("No explanation came back")
+            return Explanation(
+                summary = summary,
+                kind = o.optString("kind", "other"),
+                ingredients = o.strings("ingredients"),
+                allergens = o.strings("allergens"),
+                contains = o.strings("contains"),
+                vegetarian = o.optString("vegetarian", "unknown"),
+                vegan = o.optString("vegan", "unknown"),
+                spice = o.optString("spice", "unknown"),
+            )
+        }
+
+        fun parseMeaning(text: String): Meaning {
+            val o = JSONObject(text)
+            val literal = o.optString("literal").trim()
+            if (literal.isEmpty()) throw VisionException("No explanation came back")
+            val alts = o.optJSONArray("alternatives")
+            return Meaning(
+                literal = literal,
+                tone = o.optString("tone", "neutral"),
+                toneNote = o.optString("toneNote").trim(),
+                notes = o.strings("notes"),
+                alternatives = (0 until (alts?.length() ?: 0)).mapNotNull { i ->
+                    val a = alts!!.optJSONObject(i) ?: return@mapNotNull null
+                    val t = a.optString("text").trim()
+                    if (t.isEmpty()) null else Alternative(t, a.optString("label", "more natural"), a.optString("meaning").trim())
+                },
+            )
         }
 
         fun parseBlocks(text: String): List<VisionBlock> {

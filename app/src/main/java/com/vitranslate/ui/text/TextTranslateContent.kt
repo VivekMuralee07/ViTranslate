@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -98,6 +99,9 @@ class TextActions(
     val onRecent: (RecentTranslation) -> Unit = {},
     val onRemoveRecent: (RecentTranslation) -> Unit = {},
     val onClearRecent: () -> Unit = {},
+    val onExplain: () -> Unit = {},
+    val onCloseMeaning: () -> Unit = {},
+    val onCopyText: (String) -> Unit = {},
     /** Quick actions on the empty page; each tile shows only when it is set. */
     val onConversation: (() -> Unit)? = null,
     val onCamera: (() -> Unit)? = null,
@@ -114,7 +118,10 @@ fun TextTranslateContent(state: TextState, actions: TextActions, modifier: Modif
             Row(Modifier.weight(1f).padding(horizontal = 12.dp).padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 InputCard(state, actions, canPaste, Modifier.weight(1f).fillMaxHeight())
                 if (state.hasInput) {
-                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { ResultCard(state, actions) }
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ResultCard(state, actions)
+                        state.currentMeaning?.let { MeaningCard(it, state, actions) }
+                    }
                 } else if (state.recent.isNotEmpty()) {
                     RecentList(state.recent, actions, Modifier.weight(1f).fillMaxHeight())
                 }
@@ -137,6 +144,7 @@ fun TextTranslateContent(state: TextState, actions: TextActions, modifier: Modif
             ) {
                 item { InputCard(state, actions, canPaste, Modifier.fillMaxWidth().heightIn(min = 170.dp)) }
                 item { ResultCard(state, actions) }
+                state.currentMeaning?.let { m -> item(key = "meaning") { MeaningCard(m, state, actions) } }
             }
         }
     }
@@ -378,10 +386,19 @@ private fun ResultActions(state: TextState, actions: TextActions) {
             )
         }
     }
-    Row(Modifier.padding(start = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Default.Lock, null, Modifier.size(12.dp), tint = tint.copy(alpha = 0.6f))
         Spacer(Modifier.width(6.dp))
-        Text("Translated on your phone", style = MaterialTheme.typography.labelSmall, color = tint.copy(alpha = 0.7f))
+        Text("Translated on your phone", style = MaterialTheme.typography.labelSmall, color = tint.copy(alpha = 0.7f), modifier = Modifier.weight(1f))
+        if (state.currentMeaning == null) {
+            Surface(onClick = actions.onExplain, shape = CircleShape, color = tint.copy(alpha = 0.18f), contentColor = tint) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.AutoAwesome, null, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Explain", style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
     }
 }
 
@@ -423,6 +440,45 @@ private fun RecentRow(r: RecentTranslation, actions: TextActions) {
             }
             IconButton(onClick = { actions.onRemoveRecent(r) }) {
                 Icon(Icons.Default.Close, "Remove from recent", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+/** What the translation really says: literal meaning, tone, tips and other ways to say it. */
+@Composable
+private fun MeaningCard(m: MeaningUi, state: TextState, actions: TextActions) {
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .glass(shape)
+            .clip(shape)
+            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)
+            .animateContentSize(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.AutoAwesome, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Text("What it really says", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            IconButton(onClick = actions.onCloseMeaning) { Icon(Icons.Default.Close, "Close the explanation", Modifier.size(20.dp)) }
+        }
+        Column(Modifier.padding(end = 12.dp)) {
+            when {
+                m.meaning != null -> com.vitranslate.ui.components.MeaningView(
+                    m.meaning,
+                    onSpeak = { actions.onSpeak(it.text, state.to) },
+                    onCopy = { actions.onCopyText(it.text) },
+                )
+                m.error != null -> {
+                    Text(m.error, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                    if (state.online) TextButton(onClick = actions.onExplain) { Text("Try again") }
+                }
+                else -> Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Asking Gemini…", style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
     }
